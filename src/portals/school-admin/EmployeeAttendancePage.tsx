@@ -1969,12 +1969,12 @@ export function EmployeeAttendancePage({
       {activeWorkspaceTab === 'daily' && (
       <>
       {/* Streamlined Header + Date + Primary Controls */}
-      <div className="erp-glass rounded-2xl p-4 sm:p-5 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="erp-glass rounded-2xl p-3 sm:p-5 space-y-2 sm:space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-3">
           <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                <CalendarCheck2 className="w-5 h-5 text-cyan-400" /> Employee Attendance
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <h2 className="text-sm sm:text-lg font-bold text-white flex items-center gap-1.5 sm:gap-2">
+                <CalendarCheck2 className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-400" /> Employee Attendance
               </h2>
               <StatusBadge
                 status={
@@ -1986,7 +1986,7 @@ export function EmployeeAttendancePage({
                 }
               />
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5">
               Shift <b className="text-cyan-200">{policy.shiftStart}–{policy.shiftEnd}</b> · Grace{' '}
               <b className="text-cyan-200">{policy.graceMinutes}m</b>
               {assignedDepartmentScope && (
@@ -1995,13 +1995,13 @@ export function EmployeeAttendancePage({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
-            <div className="flex items-center gap-1.5">
-              <Calendar className="w-4 h-4 text-cyan-400 shrink-0" />
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 print:hidden">
+            <div className="flex items-center gap-1 sm:gap-1.5">
+              <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-400 shrink-0" />
               <IndianDateInput
                 value={selectedDate}
                 onChange={handleDateChange}
-                className="!w-[155px] text-xs font-semibold"
+                className="!w-[128px] sm:!w-[155px] text-[11px] sm:text-xs font-semibold"
                 ariaLabel="Attendance date"
               />
             </div>
@@ -2515,8 +2515,8 @@ export function EmployeeAttendancePage({
         {/* Single Compact Search + Filters Toggle (hidden when Done/Locked view is collapsed) */}
         {!hideMarkingWorkspace && (
         <>
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <div className="relative flex-1 min-w-[220px]">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 print:hidden">
+          <div className="relative flex-1 min-w-[160px] sm:min-w-[220px]">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -2779,20 +2779,20 @@ export function EmployeeAttendancePage({
 
       {/* Employee Attendance List + Filter Chips + Compact Action Bar + Table (hidden when Done/Locked unless View List toggled) */}
       {!hideMarkingWorkspace && (
-      <div className="erp-glass rounded-2xl p-4 sm:p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-sm sm:text-base font-bold text-white">Staff List</h3>
-            <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-xs font-bold tabular-nums">
+      <div className="erp-glass rounded-2xl p-2.5 sm:p-5 space-y-2.5 sm:space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <h3 className="text-[13px] sm:text-base font-bold text-white">Staff List</h3>
+            <span className="px-2 py-0.5 sm:px-2.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[11px] sm:text-xs font-bold tabular-nums">
               {filteredEmployees.length}
             </span>
             {excludedApprovedLeaveCount > 0 && (
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[10.5px] sm:text-[11px] text-slate-400">
                 ({excludedApprovedLeaveCount} on approved leave)
               </span>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 print:hidden">
             <button
               type="button"
               disabled={isLockedForEdits || !eligibleFilteredEmployees.length}
@@ -2801,9 +2801,9 @@ export function EmployeeAttendancePage({
                   kind: selectedKeys.length > 0 ? 'mark_selected_present' : 'mark_all_present',
                 })
               }
-              className="px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-400/45 text-emerald-200 hover:bg-emerald-600/30 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+              className="px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-400/45 text-emerald-200 hover:bg-emerald-600/30 text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 disabled:opacity-45 cursor-pointer"
             >
-              <CheckCircle2 className="w-3.5 h-3.5" />
+              <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               {selectedKeys.length > 0 ? `Present (${selectedKeys.length})` : 'All Present'}
             </button>
             <button
@@ -2814,28 +2814,28 @@ export function EmployeeAttendancePage({
                   kind: selectedKeys.length > 0 ? 'mark_selected_absent' : 'mark_all_absent',
                 })
               }
-              className="px-3 py-1.5 rounded-lg bg-rose-500/15 border border-rose-400/45 text-rose-200 hover:bg-rose-500/25 text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+              className="px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg bg-rose-500/15 border border-rose-400/45 text-rose-200 hover:bg-rose-500/25 text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 disabled:opacity-45 cursor-pointer"
             >
-              <XCircle className="w-3.5 h-3.5" />
+              <XCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               {selectedKeys.length > 0 ? `Absent (${selectedKeys.length})` : 'All Absent'}
             </button>
             <button
               type="button"
               onClick={() => setShowBulkTools((v) => !v)}
-              className={`erp-btn-secondary !py-1.5 text-xs cursor-pointer ${
+              className={`erp-btn-secondary !py-1 !px-2 sm:!py-1.5 sm:!px-3 text-[11px] sm:text-xs cursor-pointer ${
                 showBulkTools || selectedKeys.length > 0 ? 'erp-btn-secondary-active' : ''
               }`}
             >
-              {showBulkTools || selectedKeys.length > 0 ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              {showBulkTools || selectedKeys.length > 0 ? <ChevronUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> : <ChevronDown className="w-3 h-3 sm:w-3.5 sm:h-3.5" />}
               Bulk Tools
             </button>
             {hasUnsavedChanges && (
               <button
                 type="button"
                 onClick={resetUnsavedChanges}
-                className="erp-btn-secondary !py-1.5 text-xs cursor-pointer"
+                className="erp-btn-secondary !py-1 !px-2 sm:!py-1.5 sm:!px-3 text-[11px] sm:text-xs cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-amber-300" /> Undo
+                <RotateCcw className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" /> Undo
               </button>
             )}
             {!canApproveOrLock && (
@@ -2843,18 +2843,18 @@ export function EmployeeAttendancePage({
                 type="button"
                 disabled={saving || isLockedForEdits || !filteredEmployees.length}
                 onClick={() => openPreSaveReview('DRAFT')}
-                className="erp-btn-secondary !py-1.5 text-xs disabled:opacity-50 cursor-pointer"
+                className="erp-btn-secondary !py-1 !px-2 sm:!py-1.5 sm:!px-3 text-[11px] sm:text-xs disabled:opacity-50 cursor-pointer"
               >
-                <Save className="w-3.5 h-3.5 text-cyan-300" /> Save Draft
+                <Save className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-300" /> Save Draft
               </button>
             )}
             <button
               type="button"
               disabled={saving || isLockedForEdits || !filteredEmployees.length}
               onClick={() => openPreSaveReview(canApproveOrLock ? 'APPROVE_AND_LOCK' : 'SUBMITTED')}
-              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-sm"
+              className="px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-bold inline-flex items-center gap-1 sm:gap-1.5 disabled:opacity-50 cursor-pointer shadow-sm"
             >
-              {!canApproveOrLock ? <Lock className="w-3.5 h-3.5" /> : <CheckCheck className="w-3.5 h-3.5" />}
+              {!canApproveOrLock ? <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> : <CheckCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5" />}
               {saving
                 ? 'Saving…'
                 : !canApproveOrLock
@@ -2868,8 +2868,8 @@ export function EmployeeAttendancePage({
           </div>
         </div>
 
-        {/* Clickable Status Filter Chips (Screenshot 1) */}
-        <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-[#1c396b]">
+        {/* Clickable Status Filter Chips (Compact scrollable strip on mobile) */}
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-2 sm:pb-3 border-b border-[#1c396b]">
           {[
             {
               key: 'ALL',
@@ -2914,7 +2914,7 @@ export function EmployeeAttendancePage({
                 key={chip.key}
                 type="button"
                 onClick={() => setStatusFilter(active && chip.key !== 'ALL' ? 'ALL' : chip.key)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition whitespace-nowrap cursor-pointer tabular-nums ${
+                className={`px-2 py-1 sm:px-3 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-semibold border transition whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
                   active ? chip.activeClass : chip.idleClass
                 }`}
               >
@@ -3031,26 +3031,26 @@ export function EmployeeAttendancePage({
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-[#0c2047] border-b border-[#1f3e6e] text-slate-300">
-                    <th className="px-3 py-3 w-[42px] min-w-[42px] max-w-[42px] left-0 erp-sticky-col-head">
+                    <th className="px-1.5 py-2 sm:px-3 sm:py-3 w-[30px] min-w-[30px] max-w-[30px] sm:w-[42px] sm:min-w-[42px] sm:max-w-[42px] left-0 erp-sticky-col-head">
                       <input
                         type="checkbox"
                         disabled={eligibleFilteredEmployees.length === 0}
                         checked={allFilteredSelected}
                         onChange={toggleSelectAll}
                         aria-label="Select all employees"
-                        className="w-4 h-4 accent-cyan-400 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 accent-cyan-400 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       />
                     </th>
-                    <th className="px-3 py-3 font-semibold uppercase tracking-wider whitespace-nowrap left-[42px] erp-sticky-col-head erp-sticky-col-divider">Employee</th>
-                    <th className="px-3 py-3 font-semibold uppercase tracking-wider whitespace-nowrap">
+                    <th className="px-2 py-2 sm:px-3 sm:py-3 font-semibold uppercase tracking-wider whitespace-nowrap left-[30px] sm:left-[42px] erp-sticky-col-head erp-sticky-col-divider">Employee</th>
+                    <th className="px-2 py-2 sm:px-3 sm:py-3 font-semibold uppercase tracking-wider whitespace-nowrap">Status</th>
+                    <th className="px-2 py-2 sm:px-3 sm:py-3 font-semibold uppercase tracking-wider whitespace-nowrap">
                       Check In {policy.requireInOutTimes && <span className="text-amber-300">*</span>}
                     </th>
-                    <th className="px-3 py-3 font-semibold uppercase tracking-wider whitespace-nowrap">
+                    <th className="px-2 py-2 sm:px-3 sm:py-3 font-semibold uppercase tracking-wider whitespace-nowrap">
                       Check Out {policy.requireInOutTimes && <span className="text-amber-300">*</span>}
                     </th>
-                    <th className="px-3 py-3 font-semibold uppercase tracking-wider whitespace-nowrap">Status</th>
-                    <th className="px-3 py-3 font-semibold uppercase tracking-wider whitespace-nowrap">Remarks</th>
-                    <th className="px-3 py-3 font-semibold uppercase tracking-wider whitespace-nowrap text-right">Action</th>
+                    <th className="px-2 py-2 sm:px-3 sm:py-3 font-semibold uppercase tracking-wider whitespace-nowrap">Remarks</th>
+                    <th className="px-2 py-2 sm:px-3 sm:py-3 font-semibold uppercase tracking-wider whitespace-nowrap text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#173059] bg-[#07132b]/75">
@@ -3094,7 +3094,7 @@ export function EmployeeAttendancePage({
                                 } ${row.error ? 'bg-rose-950/30 erp-row-error' : ''}`
                           }
                         >
-                          <td className="px-3 py-2.5 w-[42px] min-w-[42px] max-w-[42px] align-middle left-0 erp-sticky-col-cell">
+                          <td className="px-1.5 py-2 sm:px-3 sm:py-2.5 w-[30px] min-w-[30px] max-w-[30px] sm:w-[42px] sm:min-w-[42px] sm:max-w-[42px] align-middle left-0 erp-sticky-col-cell">
                             <input
                               type="checkbox"
                               disabled={isApprovedLeaveRow}
@@ -3104,19 +3104,19 @@ export function EmployeeAttendancePage({
                                 setSelectedIds((p) => ({ ...p, [emp.id]: !p[emp.id] }));
                               }}
                               aria-label={`Select ${ep.name}`}
-                              className="w-4 h-4 accent-cyan-400 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                              className="w-3.5 h-3.5 sm:w-4 sm:h-4 accent-cyan-400 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                             />
                           </td>
-                          <td className="px-3 py-2.5 min-w-[200px] left-[42px] erp-sticky-col-cell erp-sticky-col-divider">
-                            <div className="flex items-center gap-2.5">
+                          <td className="px-2 py-2 sm:px-3 sm:py-2.5 min-w-[122px] max-w-[136px] sm:min-w-[200px] sm:max-w-none left-[30px] sm:left-[42px] erp-sticky-col-cell erp-sticky-col-divider">
+                            <div className="flex items-center gap-2 sm:gap-2.5">
                               {photoUrl ? (
                                 <img
                                   src={photoUrl}
                                   alt={ep.name || 'Employee'}
-                                  className="w-8 h-8 rounded-full object-cover border border-cyan-400/40 shrink-0"
+                                  className="hidden sm:block w-8 h-8 rounded-full object-cover border border-cyan-400/40 shrink-0"
                                 />
                               ) : (
-                                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-500/30 to-indigo-600/40 border border-cyan-400/40 flex items-center justify-center text-[11px] font-bold text-cyan-100 shrink-0">
+                                <div className="hidden sm:flex w-8 h-8 rounded-full bg-gradient-to-br from-cyan-500/30 to-indigo-600/40 border border-cyan-400/40 items-center justify-center text-[11px] font-bold text-cyan-100 shrink-0">
                                   {getInitials(ep.name || 'EM')}
                                 </div>
                               )}
@@ -3124,80 +3124,27 @@ export function EmployeeAttendancePage({
                                 <button
                                   type="button"
                                   onClick={() => setInspectEmpId(emp.id)}
-                                  className="text-[13px] font-bold text-white hover:text-cyan-300 text-left truncate block max-w-[190px] cursor-pointer leading-tight"
+                                  className="text-[11.5px] sm:text-[13px] font-bold text-white hover:text-cyan-300 text-left truncate block max-w-[116px] sm:max-w-[190px] cursor-pointer leading-tight"
                                   title="View Attendance Details"
                                 >
                                   {ep.name || 'Employee'}
                                 </button>
-                                <p className="text-[11px] text-slate-400 truncate max-w-[190px] mt-0.5">
+                                <p className="text-[9.5px] sm:text-[11px] text-slate-400 truncate max-w-[116px] sm:max-w-[190px] mt-0.5">
                                   Father: {ep.fatherName || '—'}
                                 </p>
                                 {!isApprovedLeaveRow && row.error && (
-                                  <p className="text-[11px] text-rose-300 mt-1 flex items-center gap-1">
+                                  <p className="text-[10px] sm:text-[11px] text-rose-300 mt-0.5 flex items-center gap-1">
                                     <AlertTriangle className="w-3 h-3 shrink-0" /> {row.error}
                                   </p>
                                 )}
                               </div>
                             </div>
                           </td>
-                          <td className="px-3 py-2.5 min-w-[140px]">
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="time"
-                                disabled={!worked || rowDisabled}
-                                value={isApprovedLeaveRow ? '' : row.inTime}
-                                onChange={(e) => updateEmployeeRow(emp.id, { inTime: e.target.value })}
-                                aria-label={`In Time for ${ep.name}`}
-                                className="erp-input !h-8 text-xs disabled:opacity-45 disabled:cursor-not-allowed"
-                              />
-                              {!isLockedForEdits && (
-                                <button
-                                  type="button"
-                                  disabled={isApprovedLeaveRow}
-                                  onClick={() => captureNowTime(emp.id, 'inTime')}
-                                  title={isApprovedLeaveRow ? 'Disabled — Approved Leave' : 'Capture current Check-In time'}
-                                  className="h-8 px-2 rounded-lg border border-cyan-400/40 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
-                                >
-                                  <LogIn className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-3 py-2.5 min-w-[145px]">
-                            <div className="space-y-1">
-                              <div className="flex items-center gap-1">
-                                <input
-                                  type="time"
-                                  disabled={!worked || rowDisabled}
-                                  value={isApprovedLeaveRow ? '' : row.outTime}
-                                  onChange={(e) => updateEmployeeRow(emp.id, { outTime: e.target.value })}
-                                  aria-label={`Out Time for ${ep.name}`}
-                                  className="erp-input !h-8 text-xs disabled:opacity-45 disabled:cursor-not-allowed"
-                                />
-                                {!isLockedForEdits && (
-                                  <button
-                                    type="button"
-                                    disabled={isApprovedLeaveRow}
-                                    onClick={() => captureNowTime(emp.id, 'outTime')}
-                                    title={isApprovedLeaveRow ? 'Disabled — Approved Leave' : 'Capture current Check-Out time'}
-                                    className="h-8 px-2 rounded-lg border border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
-                                  >
-                                    <LogOut className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                              {!isApprovedLeaveRow && row.missingCheckout && (
-                                <span className="inline-flex items-center gap-1 text-[10px] text-amber-300">
-                                  <AlertTriangle className="w-3 h-3" /> Missing Check-Out
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-3 py-2.5 min-w-[150px]">
+                          <td className="px-2 py-2 sm:px-3 sm:py-2.5 min-w-[126px] sm:min-w-[150px]">
                             {isApprovedLeaveRow ? (
                               <span
                                 aria-disabled="true"
-                                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-400/50 bg-slate-500/15 text-slate-300 text-xs font-semibold cursor-not-allowed select-none whitespace-nowrap"
+                                className="inline-flex items-center gap-1 sm:gap-1.5 h-7 sm:h-8 px-2 sm:px-3 rounded-lg border border-slate-400/50 bg-slate-500/15 text-slate-300 text-[10.5px] sm:text-xs font-semibold cursor-not-allowed select-none whitespace-nowrap"
                               >
                                 <Lock className="w-3 h-3 shrink-0 opacity-75" />
                                 Approved Leave
@@ -3208,7 +3155,7 @@ export function EmployeeAttendancePage({
                                 value={row.status}
                                 onChange={(e) => handleStatusSelect(emp, e.target.value as DraftStatus)}
                                 aria-label={`Attendance status for ${ep.name}`}
-                                className={`erp-input !h-8 text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed ${
+                                className={`erp-input !h-7 sm:!h-8 text-[11px] sm:text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed ${
                                   row.status === 'present' || row.status === 'work_from_home'
                                     ? 'border-emerald-500/60 text-emerald-200'
                                     : row.status === 'absent' || row.status === 'unpaid_leave'
@@ -3233,14 +3180,67 @@ export function EmployeeAttendancePage({
                               </select>
                             )}
                           </td>
-                          <td className="px-3 py-2.5 min-w-[150px]">
+                          <td className="px-2 py-2 sm:px-3 sm:py-2.5 min-w-[132px] sm:min-w-[140px]">
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="time"
+                                disabled={!worked || rowDisabled}
+                                value={isApprovedLeaveRow ? '' : row.inTime}
+                                onChange={(e) => updateEmployeeRow(emp.id, { inTime: e.target.value })}
+                                aria-label={`In Time for ${ep.name}`}
+                                className="erp-input !h-7 sm:!h-8 text-[11px] sm:text-xs disabled:opacity-45 disabled:cursor-not-allowed"
+                              />
+                              {!isLockedForEdits && (
+                                <button
+                                  type="button"
+                                  disabled={isApprovedLeaveRow}
+                                  onClick={() => captureNowTime(emp.id, 'inTime')}
+                                  title={isApprovedLeaveRow ? 'Disabled — Approved Leave' : 'Capture current Check-In time'}
+                                  className="h-7 sm:h-8 px-1.5 sm:px-2 rounded-lg border border-cyan-400/40 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                  <LogIn className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-2 py-2 sm:px-3 sm:py-2.5 min-w-[136px] sm:min-w-[145px]">
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="time"
+                                  disabled={!worked || rowDisabled}
+                                  value={isApprovedLeaveRow ? '' : row.outTime}
+                                  onChange={(e) => updateEmployeeRow(emp.id, { outTime: e.target.value })}
+                                  aria-label={`Out Time for ${ep.name}`}
+                                  className="erp-input !h-7 sm:!h-8 text-[11px] sm:text-xs disabled:opacity-45 disabled:cursor-not-allowed"
+                                />
+                                {!isLockedForEdits && (
+                                  <button
+                                    type="button"
+                                    disabled={isApprovedLeaveRow}
+                                    onClick={() => captureNowTime(emp.id, 'outTime')}
+                                    title={isApprovedLeaveRow ? 'Disabled — Approved Leave' : 'Capture current Check-Out time'}
+                                    className="h-7 sm:h-8 px-1.5 sm:px-2 rounded-lg border border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                                  >
+                                    <LogOut className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                              {!isApprovedLeaveRow && row.missingCheckout && (
+                                <span className="inline-flex items-center gap-1 text-[10px] text-amber-300">
+                                  <AlertTriangle className="w-3 h-3" /> Missing Check-Out
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-2 py-2 sm:px-3 sm:py-2.5 min-w-[132px] sm:min-w-[150px]">
                             <input
                               type="text"
                               disabled={rowDisabled}
                               value={row.remarks}
                               onChange={(e) => updateEmployeeRow(emp.id, { remarks: e.target.value })}
                               placeholder={isApprovedLeaveRow ? 'Approved Leave' : 'Remarks…'}
-                              className="erp-input !h-8 text-xs disabled:opacity-45 disabled:cursor-not-allowed"
+                              className="erp-input !h-7 sm:!h-8 text-[11px] sm:text-xs disabled:opacity-45 disabled:cursor-not-allowed"
                             />
                           </td>
                           <td className="px-3 py-2.5 text-right whitespace-nowrap">

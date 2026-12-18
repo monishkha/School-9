@@ -45,8 +45,8 @@ function makeFee(id: string, studentId: string, title: string, amount: number, p
 }
 
 describe('feeDemandHelper', () => {
-  it('places Tuition Fee first in default fee types', () => {
-    expect(DEFAULT_FEE_TYPES[0]).toBe('Tuition Fee');
+  it('places School Fee first in default fee types', () => {
+    expect(DEFAULT_FEE_TYPES[0]).toBe('School Fee');
   });
 
   it('parses class and section from explicit or combined strings', () => {

@@ -225,22 +225,51 @@ export async function assertStudentAttendanceTeacherAccess(params: {
 
   const allowedClasses = new Set<string>(ctx.assignedClassIds || []);
   const dateStr = String(params.date || '').trim();
-  const substitutions = await fsListCollection<SchoolEntityDoc<any>>(
-    idToken,
-    `schools/${schoolId}/substitutions`,
-  ).catch(() => []);
+  const [substitutions, staffDocs, classDocs] = await Promise.all([
+    fsListCollection<SchoolEntityDoc<any>>(idToken, `schools/${schoolId}/substitutions`).catch(() => []),
+    fsListCollection<SchoolEntityDoc<any>>(idToken, `schools/${schoolId}/staff`).catch(() => []),
+    fsListCollection<SchoolEntityDoc<any>>(idToken, `schools/${schoolId}/classes`).catch(() => []),
+  ]);
+
+  const actorNameLower = String(ctx.portalSession.name || '').trim().toLowerCase();
+  const myStaffDoc = staffDocs.find((s) => {
+    const email = normalizeEmail(s.payload?.email || s.userEmail);
+    return (
+      (ctx.memberDoc?.id && s.payload?.memberId === ctx.memberDoc.id) ||
+      (email && ctx.actorEmail && email === ctx.actorEmail)
+    );
+  });
+  const myTeacherIds = new Set<string>(
+    [ctx.memberDoc?.id, myStaffDoc?.id].filter((x): x is string => Boolean(x)),
+  );
+
+  for (const cls of classDocs) {
+    const cp = cls.payload || {};
+    const ctId = String(cp.classTeacherId || '').trim();
+    const ctEmail = normalizeEmail(cp.classTeacherEmail);
+    const ctName = String(cp.classTeacherName || '').trim().toLowerCase();
+    if (
+      (ctId && myTeacherIds.has(ctId)) ||
+      (ctEmail && ctx.actorEmail && ctEmail === ctx.actorEmail) ||
+      (ctName && actorNameLower && ctName === actorNameLower)
+    ) {
+      allowedClasses.add(cls.id);
+    }
+  }
 
   for (const sub of substitutions) {
     if (sub.status === 'CANCELLED' || sub.status === 'REJECTED') continue;
     const sp = sub.payload || {};
     const subEmail = normalizeEmail(sp.substituteEmail || sp.substituteTeacherEmail);
-    const subMemberId = String(sp.substituteStaffId || sp.substituteTeacherId || '');
+    const subMemberId = String(sp.substituteStaffId || sp.substituteTeacherId || '').trim();
+    const subName = String(sp.substituteTeacherName || sp.substituteName || '').trim().toLowerCase();
     const matchesTeacher =
-      (subEmail && subEmail === ctx.actorEmail) ||
-      (subMemberId && ctx.memberDoc?.id && subMemberId === ctx.memberDoc.id);
+      (subEmail && ctx.actorEmail && subEmail === ctx.actorEmail) ||
+      (subMemberId && myTeacherIds.has(subMemberId)) ||
+      (subName && actorNameLower && subName === actorNameLower);
     if (!matchesTeacher) continue;
-    const subDate = String(sp.date || '').trim();
-    if (!dateStr || !subDate || subDate === dateStr) {
+    const subDate = String(sp.date || '').slice(0, 10).trim();
+    if (!dateStr || !subDate || subDate === dateStr.slice(0, 10)) {
       if (sp.classId) allowedClasses.add(String(sp.classId));
     }
   }

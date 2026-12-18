@@ -1216,7 +1216,7 @@ export function StudentOnboardingModal({
             {/* Fee Components & Total Summary */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               <div className="lg:col-span-7 rounded-2xl border border-[#1f3d70] bg-[#081530]/85 p-4 space-y-3">
-                <h4 className="text-sm font-bold text-white">Admission, Class Tuition &amp; Discount Details</h4>
+                <h4 className="text-sm font-bold text-white">Admission, School Fee &amp; Discount Details</h4>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <label className="text-xs text-slate-300 space-y-1">
                     <span>Admission Fee (₹)</span>
@@ -1232,7 +1232,7 @@ export function StudentOnboardingModal({
                     />
                   </label>
                   <label className="text-xs text-slate-300 space-y-1">
-                    <span>Tuition Fee (₹)</span>
+                    <span>Monthly School Fee (₹)</span>
                     <input
                       type="number"
                       min={0}
@@ -1359,7 +1359,7 @@ export function StudentOnboardingModal({
                       <span>{formatMoney(feeNumbers.admissionFee)}</span>
                     </div>
                     <div className="flex justify-between text-slate-300">
-                      <span>Tuition Fee ({state.billingFrequency})</span>
+                      <span>School Fee ({state.billingFrequency})</span>
                       <span>{formatMoney(feeNumbers.tuitionFee)}</span>
                     </div>
                     <div className="flex justify-between text-slate-300">

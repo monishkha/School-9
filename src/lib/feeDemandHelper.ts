@@ -2,7 +2,7 @@ import { SchoolEntityDoc } from './types';
 import { normalizeGradeKey, resolveClassOnboardingFees } from './academicCatalog';
 
 export const DEFAULT_FEE_TYPES = [
-  'Tuition Fee',
+  'School Fee',
   'Admission Fee',
   'Exam & Lab Fee',
   'Transport Fee',
@@ -19,6 +19,7 @@ export interface StudentDemandStatusRow {
   student: SchoolEntityDoc<any>;
   studentId: string;
   studentName: string;
+  fatherName: string;
   admissionNo: string;
   className: string;
   gradeLabel: string;
@@ -94,7 +95,7 @@ export function resolveFeeAmountForType(params: {
     hostelRequired: Boolean(params.hostelEnabled),
     transportRequired: Boolean(params.transportEnabled),
   });
-  if (ft.includes('tuition')) return pkg.tuitionFee;
+  if (ft.includes('school fee') || ft.includes('monthly') || ft.includes('tuition')) return pkg.tuitionFee;
   if (ft.includes('admission')) return pkg.admissionFee;
   if (ft.includes('exam') || ft.includes('lab')) return pkg.examLabFee;
   if (ft.includes('hostel')) return pkg.hostelFee;
@@ -154,6 +155,7 @@ export function computeStudentFeeStatusesForDemand(params: {
         student: stu,
         studentId: stu.id,
         studentName: String(stu.payload?.name || stu.id),
+        fatherName: String(stu.payload?.fatherName || stu.payload?.guardianName || ''),
         admissionNo: String(stu.payload?.admissionNo || ''),
         className: meta.fullClassName,
         gradeLabel: meta.gradeLabel,
@@ -180,6 +182,7 @@ export function computeStudentFeeStatusesForDemand(params: {
       student: stu,
       studentId: stu.id,
       studentName: String(stu.payload?.name || stu.id),
+      fatherName: String(stu.payload?.fatherName || stu.payload?.guardianName || ''),
       admissionNo: String(stu.payload?.admissionNo || ''),
       className: meta.fullClassName,
       gradeLabel: meta.gradeLabel,

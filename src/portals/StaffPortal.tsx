@@ -31,8 +31,8 @@ import {
   PanelLeftOpen,
   Paperclip,
   RefreshCw,
-  Scale,
   Send,
+  Settings,
   ShieldCheck,
   UserCheck,
   UserPlus,
@@ -70,6 +70,7 @@ import {
   SchoolRecord,
 } from '../lib/types';
 import { setActiveDropdownSchoolId } from '../lib/customDropdownOptions';
+import { loadSchoolDocumentTemplates, setActiveTemplateSchoolId } from '../lib/documentTemplates';
 import { isValidPhoneNumber } from '../lib/phoneFormat';
 import {
   AttachmentGalleryModal,
@@ -99,9 +100,8 @@ import { AttendanceCalendarPage } from './school-admin/AttendanceCalendarPage';
 import { EmployeeAttendancePage } from './school-admin/EmployeeAttendancePage';
 import { MonthlyAttendanceSummaryPage } from './school-admin/MonthlyAttendanceSummaryPage';
 import { MonthlyAttendanceDetailPage } from './school-admin/MonthlyAttendanceDetailPage';
-import { isAttendanceMetaRecord } from '../lib/attendanceEngine';
+import { isAttendanceMetaRecord, isCalendarConfigRecord } from '../lib/attendanceEngine';
 import { AcademicsView, AdmissionsView, StudentsView } from './school-admin/AcademicsViews';
-import { SyllabusAndExamsView } from './school-admin/SyllabusAndExamsView';
 import { StudentPromotionPage } from './school-admin/StudentPromotionPage';
 import { TransferCertificatePage } from './school-admin/TransferCertificatePage';
 import { LeaveHrView, StaffView } from './school-admin/StaffHrViews';
@@ -109,7 +109,6 @@ import {
   ExpensesFundsView,
   FeesView,
   PayrollView,
-  ReconciliationView,
 } from './school-admin/FinanceViews';
 import {
   CalendarView,
@@ -121,6 +120,7 @@ import {
   TransportView,
 } from './school-admin/OperationsViews';
 import { RoleDashboardView, StaffDashboardData } from './staff/RoleDashboardView';
+import { SchoolSettingsModal } from './school-admin/SchoolSettingsModal';
 
 interface StaffNavItem {
   id: string;
@@ -154,14 +154,14 @@ const STAFF_NAV_HUBS: StaffNavHubDef[] = [
   { id: 'students_hub', label: 'Students & Admissions', group: 'WORK DESK', icon: Users, targetIds: ['students_desk', 'admissions_desk', 'student_promotion', 'transfer_certificate'] },
   {
     id: 'student_attendance_hub',
-    label: 'Classes & Student Attendance',
+    label: 'Classes & Attendance',
     group: 'WORK DESK',
     icon: GraduationCap,
-    targetIds: ['my_class', 'syllabus_exams', 'timetable'],
+    targetIds: ['my_class', 'timetable'],
   },
   {
     id: 'attendance_hub',
-    label: 'Employee Attendance',
+    label: 'Staff Attendance',
     group: 'WORK DESK',
     icon: UserCheck,
     targetIds: [
@@ -174,14 +174,14 @@ const STAFF_NAV_HUBS: StaffNavHubDef[] = [
   { id: 'hr_hub', label: 'Staff & HR Desk', group: 'WORK DESK', icon: Building2, targetIds: ['staff_directory', 'dept_team', 'leave_approvals'] },
   {
     id: 'finance_hub',
-    label: 'Finance & Payroll',
+    label: 'Fees & Accounts',
     group: 'WORK DESK',
     icon: IndianRupee,
-    targetIds: ['fees_desk', 'payroll_desk', 'dept_funds', 'reconciliation_desk'],
+    targetIds: ['fees_desk', 'payroll_desk', 'dept_funds'],
   },
   {
     id: 'campus_hub',
-    label: 'Campus & Operations',
+    label: 'Campus & Bus',
     group: 'WORK DESK',
     icon: Bus,
     targetIds: ['transport_desk', 'hostel_desk', 'mess_desk', 'inventory_desk', 'audit_desk'],
@@ -189,11 +189,15 @@ const STAFF_NAV_HUBS: StaffNavHubDef[] = [
 ];
 
 const EMPTY_DASH_DATA: StaffDashboardData = {
+  staffProfile: null,
   students: [],
   admissions: [],
   classes: [],
   timetable: [],
   studentAttendance: [],
+  syllabusProgress: [],
+  examMarks: [],
+  calendarEvents: [],
   fees: [],
   feeReceipts: [],
   feeRefunds: [],
@@ -209,6 +213,7 @@ const EMPTY_DASH_DATA: StaffDashboardData = {
   drivers: [],
   fundDisbursements: [],
   restrictedClassIds: undefined,
+  classTeacherClassIds: undefined,
   departments: [],
   buses: [],
   routes: [],
@@ -232,7 +237,9 @@ export function StaffPortal(props: {
 }) {
   useEffect(() => {
     setActiveDropdownSchoolId(props.session.schoolId);
-  }, [props.session.schoolId]);
+    setActiveTemplateSchoolId(props.session.schoolId);
+    loadSchoolDocumentTemplates(props.session.schoolId, props.authUser).catch(() => {});
+  }, [props.session.schoolId, props.authUser]);
   return (
     <ModuleAccessProvider
       schoolId={props.session.schoolId}
@@ -282,6 +289,18 @@ function StaffPortalInner({
   );
 
   const isHrRole = isHrRoleSession(session);
+  const rkLower = String(session.roleKey || '').trim().toLowerCase();
+  const rnLower = String(session.roleName || '').trim().toLowerCase();
+  const isPrincipalRole = rkLower === 'principal' || rkLower === 'vice_principal' || /\b(vice\s*)?principal\b/.test(rnLower);
+  const isTeacherRole =
+    !isHrRole &&
+    !isPrincipalRole &&
+    rkLower !== 'academic_manager' &&
+    !/\bacademic\b/.test(rnLower) &&
+    (rkLower === 'teacher' ||
+      rkLower === 'class_teacher' ||
+      rkLower === 'subject_teacher' ||
+      /\bteacher\b|faculty|educator/.test(rnLower));
   const canHrModule = isModuleEnabled('hr');
   const canAttendance = isModuleEnabled('attendance') && hasAccess('attendance', 'view');
   const canAcademics =
@@ -298,7 +317,7 @@ function StaffPortalInner({
   const canLeaveHr =
     canHrModule && (hasAccess('leave_hr', 'approve') || hasAccess('leave_hr', 'view') || hasAccess('hr', 'view'));
   const canFunds =
-    isAnyModuleEnabled(['expenses', 'fund_requests', 'budgets']) &&
+    isAnyModuleEnabled(['expenses', 'fund_requests']) &&
     (hasAccess('expenses', 'view') || hasAccess('fund_requests', 'view'));
   const canFees = isModuleEnabled('fees') && hasAccess('fees', 'view');
   const canPayroll =
@@ -307,8 +326,6 @@ function StaffPortalInner({
       hasAccess('payroll', 'create') ||
       hasAccess('salary', 'view') ||
       (isHrRole && canHrModule));
-  const canReconciliation =
-    isModuleEnabled('finance') && (hasAccess('reconciliation', 'view') || hasAccess('finance', 'view'));
   const canTransport =
     isAnyModuleEnabled(['transport', 'drivers']) &&
     (hasAccess('transport', 'view') || hasAccess('drivers', 'view'));
@@ -341,20 +358,20 @@ function StaffPortalInner({
   const navItems: StaffNavItem[] = useMemo(() => {
     if (!modulesHydrated) return [];
     return [
-      { id: 'workspace', label: 'Role Dashboard', tabLabel: 'Dashboard', group: 'MY SPACE' as const, icon: Home, visible: true },
+      { id: 'workspace', label: 'My Dashboard', tabLabel: 'Dashboard', group: 'MY SPACE' as const, icon: Home, visible: true },
       { id: 'profile', label: 'My Profile', tabLabel: 'Profile', group: 'MY SPACE' as const, icon: UserRound, visible: true },
       { id: 'salary', label: 'My Salary & Payslips', tabLabel: 'Salary & Slips', group: 'MY SPACE' as const, icon: Wallet, visible: canPersonalSalary },
       { id: 'my_attendance', label: 'My Attendance', tabLabel: 'Attendance', group: 'MY SPACE' as const, icon: CalendarCheck, visible: canPersonalHr },
       { id: 'leave', label: 'My Leave', tabLabel: 'Leave', group: 'MY SPACE' as const, icon: CalendarDays, visible: canPersonalHr },
       { id: 'overtime', label: 'My Overtime', tabLabel: 'Overtime', group: 'MY SPACE' as const, icon: Clock, visible: canPersonalHr },
       { id: 'requests', label: 'Office Requests', tabLabel: 'Requests', group: 'MY SPACE' as const, icon: Send, visible: canPersonalRequests },
-      { id: 'notifications', label: 'Notifications', tabLabel: 'Alerts', group: 'MY SPACE' as const, icon: Bell, visible: true },
+      { id: 'notifications', label: 'Alerts', tabLabel: 'Alerts', group: 'MY SPACE' as const, icon: Bell, visible: true },
       { id: 'documents', label: 'My Documents', tabLabel: 'Documents', group: 'MY SPACE' as const, icon: FileText, visible: canPersonalDocs },
       { id: 'calendar', label: 'School Calendar', tabLabel: 'School Calendar', group: 'MY SPACE' as const, icon: CalendarDays, visible: canCalendar },
 
       {
         id: 'students_desk',
-        label: session.roleKey === 'teacher' ? 'My Class Students' : 'Students Directory',
+        label: session.roleKey === 'teacher' ? 'My Class Students' : 'Students',
         tabLabel: 'Students',
         group: 'WORK DESK' as const,
         icon: Users,
@@ -379,43 +396,35 @@ function StaffPortalInner({
       { id: 'admissions_desk', label: 'Admissions', tabLabel: 'Admissions', group: 'WORK DESK' as const, icon: UserPlus, visible: !isHrRole && canAdmissions },
       {
         id: 'my_class',
-        label: session.roleKey === 'teacher' ? 'Class Student Attendance' : 'Student Attendance',
+        label: 'Student Attendance',
         tabLabel: 'Student Attendance',
         group: 'WORK DESK' as const,
         icon: UserCheck,
-        visible: !isHrRole && canAttendance,
-      },
-      {
-        id: 'syllabus_exams',
-        label: 'Syllabus & Test Marks',
-        tabLabel: 'Syllabus & Marks',
-        group: 'WORK DESK' as const,
-        icon: ClipboardList,
-        visible: !isHrRole && (canAcademics || canAttendance || session.roleKey === 'teacher'),
+        visible: isTeacherRole && canAttendance,
       },
       { id: 'timetable', label: 'Classes & Timetable', tabLabel: 'Classes & Timetable', group: 'WORK DESK' as const, icon: GraduationCap, visible: !isHrRole && canAcademics },
 
-      { id: 'staff_directory', label: 'Staff & Teachers', tabLabel: 'Staff Directory', group: 'WORK DESK' as const, icon: UserPlus, visible: canStaff },
-      { id: 'dept_team', label: 'Department Team', tabLabel: 'Dept Team', group: 'WORK DESK' as const, icon: Building2, visible: canDept },
-      { id: 'my_class', label: 'Teachers & Staff Attendance', tabLabel: 'Daily Register', group: 'WORK DESK' as const, icon: UserCheck, visible: isHrRole && canHrModule },
-      { id: 'leave_approvals', label: 'HR, Attendance & Subs', tabLabel: 'Leave & Approvals', group: 'WORK DESK' as const, icon: CalendarCheck, visible: (canLeaveHr || (isHrRole && canHrModule)) && session.roleKey !== 'teacher' },
-      { id: 'attendance_calendar', label: 'Attendance Calendar', tabLabel: 'Calendar & Rules', group: 'WORK DESK' as const, icon: CalendarDays, visible: canManageStaffAttendanceSuite },
-      { id: 'employee_attendance', label: 'Employee Attendance', tabLabel: 'Employee Register', group: 'WORK DESK' as const, icon: UserCheck, visible: canManageStaffAttendanceSuite },
-      { id: 'monthly_attendance_summary', label: 'Monthly Attendance Summary', tabLabel: 'Monthly Summary', group: 'WORK DESK' as const, icon: ClipboardList, visible: canManageStaffAttendanceSuite },
-      { id: 'monthly_attendance_detail', label: 'Employee Monthly Detail', tabLabel: 'Employee Detail', group: 'WORK DESK' as const, icon: CalendarDays, visible: canManageStaffAttendanceSuite },
-      { id: 'dept_funds', label: hasAccess('expenses', 'approve') ? 'Fund Approvals & Spend' : 'Department Fund Requests', tabLabel: 'Funds & Expenses', group: 'WORK DESK' as const, icon: IndianRupee, visible: canFunds },
-      { id: 'fees_desk', label: 'Fee Collection Desk', tabLabel: 'Fees Desk', group: 'WORK DESK' as const, icon: IndianRupee, visible: canFees },
-      { id: 'payroll_desk', label: isHrRole ? 'HR Payroll & Payslips' : 'Payroll Desk', tabLabel: 'Payroll', group: 'WORK DESK' as const, icon: Wallet, visible: canPayroll },
-      { id: 'reconciliation_desk', label: 'Reconciliation', tabLabel: 'Reconciliation', group: 'WORK DESK' as const, icon: Scale, visible: canReconciliation },
-      { id: 'transport_desk', label: 'Transport & Fleet', tabLabel: 'Transport', group: 'WORK DESK' as const, icon: Bus, visible: canTransport },
-      { id: 'hostel_desk', label: 'Hostel Operations', tabLabel: 'Hostel', group: 'WORK DESK' as const, icon: BedDouble, visible: canHostel },
+      { id: 'staff_directory', label: 'All Staff & Teachers', tabLabel: 'Staff List', group: 'WORK DESK' as const, icon: UserPlus, visible: canStaff },
+      { id: 'dept_team', label: 'My Department Team', tabLabel: 'My Team', group: 'WORK DESK' as const, icon: Building2, visible: canDept },
+      { id: 'my_class', label: 'Daily Staff Register', tabLabel: 'Daily Register', group: 'WORK DESK' as const, icon: UserCheck, visible: isHrRole && canHrModule },
+      { id: 'leave_approvals', label: 'Leaves & Substitutes', tabLabel: 'Leaves & Approvals', group: 'WORK DESK' as const, icon: CalendarCheck, visible: (canLeaveHr || (isHrRole && canHrModule)) && !isTeacherRole },
+      { id: 'attendance_calendar', label: 'Holidays & Shifts', tabLabel: 'Holidays & Shifts', group: 'WORK DESK' as const, icon: CalendarDays, visible: canManageStaffAttendanceSuite },
+      { id: 'employee_attendance', label: 'Staff Attendance', tabLabel: 'Staff Attendance', group: 'WORK DESK' as const, icon: UserCheck, visible: canManageStaffAttendanceSuite },
+      { id: 'monthly_attendance_summary', label: 'Monthly Summary', tabLabel: 'Monthly Summary', group: 'WORK DESK' as const, icon: ClipboardList, visible: canManageStaffAttendanceSuite },
+      { id: 'monthly_attendance_detail', label: 'Staff Monthly Detail', tabLabel: 'Staff Detail', group: 'WORK DESK' as const, icon: CalendarDays, visible: canManageStaffAttendanceSuite },
+      { id: 'dept_funds', label: hasAccess('expenses', 'approve') ? 'Funds & Expenses' : 'Department Funds', tabLabel: 'Funds & Bills', group: 'WORK DESK' as const, icon: IndianRupee, visible: canFunds },
+      { id: 'fees_desk', label: 'Collect Fees', tabLabel: 'Fees', group: 'WORK DESK' as const, icon: IndianRupee, visible: canFees },
+      { id: 'payroll_desk', label: isHrRole ? 'Salary & Payslips' : 'Salary & Payroll', tabLabel: 'Payroll', group: 'WORK DESK' as const, icon: Wallet, visible: canPayroll },
+      { id: 'transport_desk', label: 'Bus & Transport', tabLabel: 'Bus & Transport', group: 'WORK DESK' as const, icon: Bus, visible: canTransport },
+      { id: 'hostel_desk', label: 'Hostel', tabLabel: 'Hostel', group: 'WORK DESK' as const, icon: BedDouble, visible: canHostel },
       { id: 'mess_desk', label: 'Mess & Canteen', tabLabel: 'Mess & Canteen', group: 'WORK DESK' as const, icon: Utensils, visible: canMess },
-      { id: 'inventory_desk', label: 'Inventory & Vendors', tabLabel: 'Inventory', group: 'WORK DESK' as const, icon: Package, visible: canInventory },
-      { id: 'audit_desk', label: 'Reports & Audit', tabLabel: 'Reports & Audit', group: 'WORK DESK' as const, icon: ChartNoAxesCombined, visible: canAudit },
+      { id: 'inventory_desk', label: 'Store & Stock', tabLabel: 'Store & Stock', group: 'WORK DESK' as const, icon: Package, visible: canInventory },
+      { id: 'audit_desk', label: 'Reports & Log', tabLabel: 'Reports & Log', group: 'WORK DESK' as const, icon: ChartNoAxesCombined, visible: canAudit },
     ].filter((item) => item.visible);
   }, [
     modulesHydrated,
     isHrRole,
+    isTeacherRole,
     canHrModule,
     canStudents,
     canAdmissions,
@@ -428,7 +437,6 @@ function StaffPortalInner({
     canFunds,
     canFees,
     canPayroll,
-    canReconciliation,
     canTransport,
     canHostel,
     canMess,
@@ -445,7 +453,44 @@ function StaffPortalInner({
     enabledModules,
   ]);
 
-  const [activeTab, setActiveTab] = useState('workspace');
+  const [activeTab, setActiveTabRaw] = useState('workspace');
+  const historyDepthRef = useRef<number>(0);
+
+  function setActiveTab(nextTab: string) {
+    setActiveTabRaw(nextTab);
+    if (typeof window === 'undefined') return;
+    const cur = window.history.state as { portal?: string; schoolId?: string; tab?: string } | null;
+    if (cur?.portal === 'staff' && cur.schoolId === session.schoolId && cur.tab === nextTab) return;
+    try {
+      window.history.pushState({ portal: 'staff', schoolId: session.schoolId, tab: nextTab }, '');
+      historyDepthRef.current += 1;
+    } catch {
+      // ignore history errors in restricted frames
+    }
+  }
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    historyDepthRef.current = 0;
+    try {
+      window.history.replaceState({ portal: 'staff', schoolId: session.schoolId, tab: 'workspace' }, '');
+    } catch {
+      // ignore
+    }
+    const onPopState = (evt: PopStateEvent) => {
+      setDrawerOpen(false);
+      const st = evt.state as { portal?: string; schoolId?: string; tab?: string } | null;
+      if (st?.portal === 'staff' && st.schoolId === session.schoolId && st.tab) {
+        historyDepthRef.current = Math.max(0, historyDepthRef.current - 1);
+        setActiveTabRaw(st.tab);
+        return;
+      }
+      historyDepthRef.current = 0;
+      setActiveTabRaw('workspace');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [session.schoolId]);
   const [attendanceDetailTarget, setAttendanceDetailTarget] = useState<{
     employeeId: string;
     year: number;
@@ -454,6 +499,7 @@ function StaffPortalInner({
   const [myAttendanceView, setMyAttendanceView] = useState<'monthly' | 'list'>('monthly');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [docSettingsOpen, setDocSettingsOpen] = useState(false);
   const [tcPreselectedStudent, setTcPreselectedStudent] = useState<SchoolEntityDoc<any> | null>(null);
   const [collapsedHubs, setCollapsedHubs] = useState<Record<string, boolean>>({
     profile_hub: true,
@@ -561,6 +607,9 @@ function StaffPortalInner({
         classes,
         timetable,
         studentAttendance,
+        syllabusProgress,
+        examMarks,
+        calendarEventsRaw,
         fees,
         feeReceipts,
         feeRefunds,
@@ -594,6 +643,9 @@ function StaffPortalInner({
         safeList('classes'),
         safeList('timetable'),
         safeList('attendance'),
+        safeList('syllabus_progress'),
+        safeList('exam_marks'),
+        safeList('calendar_events'),
         safeList('fees'),
         safeList('fee_receipts'),
         safeList('fee_refunds'),
@@ -626,15 +678,21 @@ function StaffPortalInner({
 
       // Compute assigned & substitute classes strictly for teachers or roles with explicit class assignments
       let restrictedClassIds: string[] | undefined;
+      let classTeacherClassIds: string[] | undefined;
       const hasExplicitClassAssignment =
         (Array.isArray(session.assignedClassIds) && session.assignedClassIds.length > 0) ||
         (Array.isArray(me?.payload?.assignedClassIds) && me.payload.assignedClassIds.length > 0);
-      if (session.roleKey === 'teacher' || hasExplicitClassAssignment) {
+      const myEmailLower = session.memberEmail.trim().toLowerCase();
+      const myNameLower = session.name.trim().toLowerCase();
+      const myIdSet = new Set<string>([pid, session.memberId].filter((x): x is string => Boolean(x)));
+
+      if (isTeacherRole || hasExplicitClassAssignment) {
         const todayIso = new Date().toISOString().slice(0, 10);
         const classSet = new Set<string>([
           ...(session.assignedClassIds || []),
           ...(Array.isArray(me?.payload?.assignedClassIds) ? me.payload.assignedClassIds : []),
         ]);
+        const ctSet = new Set<string>();
         const assignedNameList = [
           ...(session.assignedClassNames || []),
           ...(Array.isArray(me?.payload?.assignedClassNames) ? me.payload.assignedClassNames : []),
@@ -648,9 +706,14 @@ function StaffPortalInner({
           const fullLabel = `${c.payload?.name || ''} ${c.payload?.section || ''}`.trim().toLowerCase();
           const baseName = String(c.payload?.name || '').trim().toLowerCase();
           const gKey = normalizeGradeKey(c.payload?.name || '');
-          if (
-            (pid && c.payload?.classTeacherId === pid) ||
-            (c.payload?.classTeacherName && c.payload.classTeacherName === session.name) ||
+          const isClassTeacher =
+            (c.payload?.classTeacherId && myIdSet.has(String(c.payload.classTeacherId))) ||
+            (c.payload?.classTeacherEmail && String(c.payload.classTeacherEmail).trim().toLowerCase() === myEmailLower) ||
+            (c.payload?.classTeacherName && String(c.payload.classTeacherName).trim().toLowerCase() === myNameLower);
+          if (isClassTeacher) {
+            ctSet.add(c.id);
+            classSet.add(c.id);
+          } else if (
             assignedNamesLower.has(fullLabel) ||
             assignedNamesLower.has(baseName) ||
             (gKey && assignedGradeKeys.has(gKey))
@@ -661,24 +724,37 @@ function StaffPortalInner({
         timetable.forEach((t) => {
           if (
             t.payload?.classId &&
-            ((pid && t.payload?.teacherId === pid) || (t.payload?.teacherName && t.payload.teacherName === session.name))
+            ((t.payload?.teacherId && myIdSet.has(String(t.payload.teacherId))) ||
+              (t.payload?.teacherName && String(t.payload.teacherName).trim().toLowerCase() === myNameLower))
           ) {
             classSet.add(t.payload.classId);
           }
         });
         substitutions.forEach((sub) => {
+          if (sub.status === 'CANCELLED' || sub.status === 'REJECTED') return;
           const emailMatch =
-            String(sub.payload?.substituteEmail || sub.payload?.substituteTeacherEmail || '').toLowerCase() ===
-            session.memberEmail.toLowerCase();
-          const idMatch = pid && sub.payload?.substituteTeacherId === pid;
-          if (sub.payload?.date === todayIso && (idMatch || emailMatch) && sub.payload?.classId) {
+            String(sub.payload?.substituteEmail || sub.payload?.substituteTeacherEmail || '').trim().toLowerCase() ===
+            myEmailLower;
+          const idMatch =
+            (sub.payload?.substituteTeacherId && myIdSet.has(String(sub.payload.substituteTeacherId))) ||
+            (sub.payload?.substituteStaffId && myIdSet.has(String(sub.payload.substituteStaffId)));
+          const nameMatch =
+            String(sub.payload?.substituteTeacherName || sub.payload?.substituteName || '').trim().toLowerCase() ===
+            myNameLower;
+          if (String(sub.payload?.date || '').slice(0, 10) === todayIso && (idMatch || emailMatch || nameMatch) && sub.payload?.classId) {
             classSet.add(sub.payload.classId);
           }
         });
         restrictedClassIds = Array.from(classSet);
+        if (isTeacherRole) {
+          // For student attendance, a teacher can mark ONLY classes where they are Class Teacher
+          // (AttendanceView automatically merges substitute classes for the selected date).
+          classTeacherClassIds = Array.from(ctSet);
+        }
       }
 
       const cleanStaffAtt = att.filter((item) => !isAttendanceMetaRecord(item));
+      const cleanCalendarEvents = calendarEventsRaw.filter((ev) => !isCalendarConfigRecord(ev));
       setPayrollItems(pay.filter((item) => matchesSelf(item, pid)));
       setMyAttendance(cleanStaffAtt.filter((item) => matchesSelf(item, pid)));
       setMyLeaves(lvs.filter((item) => matchesSelf(item, pid)));
@@ -692,11 +768,15 @@ function StaffPortalInner({
       );
       setNotifications(notifs);
       setDashData({
+        staffProfile: me,
         students,
         admissions,
         classes,
         timetable,
         studentAttendance,
+        syllabusProgress,
+        examMarks,
+        calendarEvents: cleanCalendarEvents,
         fees,
         feeReceipts,
         feeRefunds,
@@ -712,6 +792,7 @@ function StaffPortalInner({
         drivers,
         fundDisbursements,
         restrictedClassIds,
+        classTeacherClassIds,
         departments,
         buses,
         routes,
@@ -1232,20 +1313,41 @@ function StaffPortalInner({
         })}
       </nav>
 
-      <div className={`p-2.5 border-t ${theme === 'light' ? 'border-slate-200' : 'border-[#1c3869]'} flex items-center gap-2 ${collapsed ? 'flex-col' : ''}`}>
+      <div className={`p-2.5 border-t ${theme === 'light' ? 'border-slate-200' : 'border-[#1c3869]'} flex items-center gap-1.5 ${collapsed ? 'flex-col' : ''}`}>
+        <button
+          type="button"
+          onClick={() => {
+            if (isPrincipalRole) {
+              setDocSettingsOpen(true);
+            } else {
+              setActiveTab('profile');
+            }
+            setDrawerOpen(false);
+          }}
+          className={`${collapsed ? 'p-2' : 'flex-1 px-3 py-2 justify-center'} min-h-[38px] inline-flex items-center gap-2 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+            theme === 'light'
+              ? 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'
+              : 'border-cyan-500/35 bg-[#0a1d42] text-cyan-200 hover:border-cyan-400/70 hover:bg-[#10295c]'
+          }`}
+          title={isPrincipalRole ? 'Document Formats & Settings' : 'My Profile & Settings'}
+          aria-label="Settings"
+        >
+          <Settings className="w-4 h-4 shrink-0" />
+          {!collapsed && <span className="truncate">Settings</span>}
+        </button>
         {!collapsed && onSwitchPortal && (
-          <button type="button" onClick={onSwitchPortal} className="flex-1 erp-btn-secondary !py-2 text-xs">
-            <ArrowLeftRight className="w-3.5 h-3.5" /> Super Admin
+          <button type="button" onClick={onSwitchPortal} className="erp-btn-secondary !py-2 !px-2.5 text-xs min-h-[38px]" title="Switch to Super Admin">
+            <ArrowLeftRight className="w-3.5 h-3.5" />
           </button>
         )}
         <button
           type="button"
           onClick={onLogout}
-          className="p-2 rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-200 text-xs font-semibold hover:bg-rose-500/25"
+          className="p-2 min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-200 text-xs font-semibold hover:bg-rose-500/25 cursor-pointer"
           aria-label="Sign out"
           title="Sign out"
         >
-          <LogOut className="w-3.5 h-3.5" />
+          <LogOut className="w-4 h-4" />
         </button>
       </div>
     </div>
@@ -1255,7 +1357,7 @@ function StaffPortalInner({
   const otCalculatedAmount = Math.round(Number(otForm.hours || 0) * Number(otForm.hourlyRate || 0));
 
   return (
-    <div className={`min-h-screen flex bg-[radial-gradient(ellipse_at_top,#102a63_0%,#061029_45%,#040917_90%)] text-slate-100 ${theme === 'light' ? 'erp-theme-scope' : ''}`}>
+    <div className={`min-h-screen flex max-w-full overflow-x-clip bg-[radial-gradient(ellipse_at_top,#102a63_0%,#061029_45%,#040917_90%)] text-slate-100 ${theme === 'light' ? 'erp-theme-scope' : ''}`}>
       <aside
         className={`hidden lg:flex shrink-0 flex-col border-r border-[#1a3464] bg-[#06112b]/90 backdrop-blur-xl sticky top-0 h-screen transition-[width] duration-200 ${
           sidebarCollapsed ? 'w-[74px]' : 'w-72'
@@ -1289,7 +1391,7 @@ function StaffPortalInner({
                   ...(currentHub && currentHub.targets.length > 1
                     ? [{ label: currentHub.label, onClick: () => setActiveTab(currentHub.targets[0].id) }]
                     : []),
-                  ...(activeNavMeta ? [{ label: activeNavMeta.label }] : [{ label: 'Workspace' }]),
+                  ...(activeNavMeta ? [{ label: activeNavMeta.label }] : [{ label: 'My Dashboard' }]),
                 ]}
               />
               <h1 className="text-sm sm:text-base font-bold text-white leading-tight">
@@ -1384,12 +1486,12 @@ function StaffPortalInner({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-[1500px] w-full mx-auto space-y-5 overflow-x-hidden">
+        <main className="flex-1 p-3 sm:p-6 max-w-[1500px] w-full mx-auto space-y-4 sm:space-y-5 overflow-x-hidden min-w-0">
           {subState.isTrialing && !isAccessPaused && (
-            <div className="rounded-xl border border-cyan-500/45 bg-cyan-950/55 px-4 py-2.5 text-xs text-cyan-100 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-cyan-300 shrink-0" />
-              <span>
-                <b>Trial Workspace ({Math.max(0, subState.daysLeft ?? 0)} day(s) left):</b> {session.schoolName} is currently in trial period.
+            <div className="rounded-xl border border-cyan-500/45 bg-cyan-950/55 px-3.5 sm:px-4 py-2.5 text-xs text-cyan-100 flex items-start gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
+              <span className="break-words min-w-0">
+                <b>Trial ({Math.max(0, subState.daysLeft ?? 0)} day(s) left):</b> {session.schoolName} is currently in trial period.
               </span>
             </div>
           )}
@@ -2011,7 +2113,7 @@ function StaffPortalInner({
                           'Supply / Equipment',
                           'Salary Advance',
                           'IT / Infrastructure',
-                          'Event / Reimbursement',
+                          'Event / Expense Return',
                         ]}
                       />
                     </div>
@@ -2199,22 +2301,15 @@ function StaffPortalInner({
                 />
               )}
               {activeTab === 'admissions_desk' && canAdmissions && <AdmissionsView session={session} authUser={authUser} notify={notify} />}
-              {activeTab === 'my_class' && (canAttendance || (isHrRole && canHrModule)) && (
+              {activeTab === 'my_class' && ((isTeacherRole && canAttendance) || (isHrRole && canHrModule)) && (
                 <AttendanceView
                   session={session}
                   authUser={authUser}
                   notify={notify}
-                  restrictedClassIds={dashData.restrictedClassIds}
+                  restrictedClassIds={isTeacherRole ? dashData.classTeacherClassIds : dashData.restrictedClassIds}
+                  currentStaffId={staffProfile?.id}
                   studentAttendanceOnly={!isHrRole}
                   staffAttendanceOnly={isHrRole}
-                />
-              )}
-              {activeTab === 'syllabus_exams' && !isHrRole && (canAcademics || canAttendance || session.roleKey === 'teacher') && (
-                <SyllabusAndExamsView
-                  session={session}
-                  authUser={authUser}
-                  notify={notify}
-                  restrictedClassIds={dashData.restrictedClassIds}
                 />
               )}
               {activeTab === 'timetable' && canAcademics && <AcademicsView session={session} authUser={authUser} notify={notify} initialSubTab="timetable" />}
@@ -2323,7 +2418,6 @@ function StaffPortalInner({
               )}
               {activeTab === 'fees_desk' && canFees && <FeesView session={session} authUser={authUser} notify={notify} />}
               {activeTab === 'payroll_desk' && canPayroll && <PayrollView session={session} authUser={authUser} notify={notify} />}
-              {activeTab === 'reconciliation_desk' && canReconciliation && <ReconciliationView session={session} authUser={authUser} notify={notify} />}
               {activeTab === 'transport_desk' && canTransport && <TransportView session={session} authUser={authUser} notify={notify} />}
               {activeTab === 'hostel_desk' && canHostel && <HostelView session={session} authUser={authUser} notify={notify} />}
               {activeTab === 'mess_desk' && canMess && <MessView session={session} authUser={authUser} notify={notify} />}
@@ -2419,81 +2513,18 @@ function StaffPortalInner({
         </form>
       </Modal>
 
-      <Modal
-        open={pwModalOpen}
-        title="Change My Password"
-        subtitle={session.memberEmail}
-        onClose={() => {
-          setPwModalOpen(false);
-          setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-        }}
-        maxWidth="max-w-md"
-      >
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (pwForm.newPassword.length < 6) {
-              notify('New password must be at least 6 characters.', 'error');
-              return;
-            }
-            if (pwForm.newPassword !== pwForm.confirmPassword) {
-              notify('New passwords do not match.', 'error');
-              return;
-            }
-            setPwBusy(true);
-            try {
-              await changeMyPassword(authUser, pwForm.currentPassword, pwForm.newPassword, session.schoolId);
-              setPwModalOpen(false);
-              setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-              notify('Your password has been updated.');
-            } catch (err: any) {
-              notify(err?.message || 'Unable to change password.', 'error');
-            } finally {
-              setPwBusy(false);
-            }
-          }}
-          className="space-y-3"
-        >
-          <label className="block text-xs text-slate-300 space-y-1">
-            <span>Current Password *</span>
-            <input
-              type="password"
-              required
-              className="erp-input"
-              value={pwForm.currentPassword}
-              onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
-            />
-          </label>
-          <label className="block text-xs text-slate-300 space-y-1">
-            <span>New Password (min 6 chars) *</span>
-            <input
-              type="password"
-              required
-              minLength={6}
-              className="erp-input"
-              value={pwForm.newPassword}
-              onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
-            />
-          </label>
-          <label className="block text-xs text-slate-300 space-y-1">
-            <span>Confirm New Password *</span>
-            <input
-              type="password"
-              required
-              minLength={6}
-              className="erp-input"
-              value={pwForm.confirmPassword}
-              onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })}
-            />
-          </label>
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setPwModalOpen(false)} className="erp-btn-secondary">Cancel</button>
-            <button type="submit" disabled={pwBusy} className="erp-btn-primary">
-              {pwBusy ? 'Updating…' : 'Update Password'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+      {isPrincipalRole && (
+        <SchoolSettingsModal
+          open={docSettingsOpen}
+          onClose={() => setDocSettingsOpen(false)}
+          session={session}
+          authUser={authUser}
+          enabledModules={enabledModules}
+          notify={notify}
+          initialTab="fee_receipt"
+          canEditProfile={false}
+        />
+      )}
 
       {toast && <FeedbackToast message={toast.msg} type={toast.type} onClose={() => setToast(null)} />}
     </div>

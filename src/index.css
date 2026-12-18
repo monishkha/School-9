@@ -22,8 +22,10 @@
 }
 
 html,
-body {
+body,
+#root {
   overflow-x: clip;
+  max-width: 100%;
 }
 
 body {
@@ -781,5 +783,87 @@ html.theme-light .erp-theme-scope tbody tr.erp-approved-leave-row:hover > .erp-s
 html.theme-light .erp-theme-scope .erp-sticky-col-divider {
   border-right-color: #cbd5e1;
   box-shadow: 6px 0 12px -6px rgba(15, 23, 42, 0.16);
+}
+
+/* Mobile responsiveness guardrails & compact native-like scale */
+@media (max-width: 768px) {
+  html {
+    font-size: 13.5px;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  html {
+    font-size: 11.75px;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  .erp-glass,
+  .erp-glass-cyan,
+  .erp-glass-violet,
+  .erp-glass-emerald,
+  .erp-glass-amber,
+  .erp-glass-rose {
+    min-width: 0;
+    max-width: 100%;
+    border-radius: 0.875rem !important;
+  }
+
+  .erp-input {
+    height: 2.1rem;
+    padding: 0 0.55rem;
+    font-size: 0.85rem;
+    border-radius: 0.55rem;
+  }
+
+  .erp-btn-primary,
+  .erp-btn-secondary {
+    min-height: 28px;
+    padding: 0.3rem 0.58rem;
+    border-radius: 0.55rem;
+    font-size: 0.8rem;
+    gap: 0.3rem;
+  }
+
+  /* Override oversized hardcoded touch heights on mobile */
+  .erp-theme-scope button[class*="min-h-[40px]"],
+  .erp-theme-scope button[class*="min-h-[38px]"],
+  button[class*="min-h-[40px]"],
+  button[class*="min-h-[38px]"] {
+    min-height: 29px !important;
+  }
+
+  /* Compact lucide icons globally on phones */
+  svg.lucide {
+    flex-shrink: 0;
+  }
+  header svg.lucide {
+    width: 1.05rem;
+    height: 1.05rem;
+  }
+  aside svg.lucide {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  /* Tighter table text & vertical rhythm on mobile */
+  table th,
+  table td {
+    line-height: 1.25;
+  }
+
+  .recharts-responsive-container,
+  .recharts-wrapper {
+    max-width: 100% !important;
+  }
+}
+
+@media (max-width: 420px) {
+  html {
+    font-size: 11px;
+  }
 }
 

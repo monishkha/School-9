@@ -282,7 +282,7 @@ export const MODULE_CATALOG: ModuleDefinition[] = [
     shortName: 'Fees Management',
     category: 'finance',
     iconName: 'IndianRupee',
-    description: 'Class-wise fee structures, student fee collection, PDF receipts, defaulters & refunds.',
+    description: 'Class-wise fee list, student fee collection, PDF receipts, pending fees & refunds.',
     defaultEnabled: true,
     dependencies: ['students'],
     departmentCodes: ['FIN'],

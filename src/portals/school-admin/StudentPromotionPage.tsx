@@ -22,6 +22,7 @@ import {
   STANDARD_CLASS_CATALOG,
 } from '../../lib/academicCatalog';
 import { PortalSession, SchoolEntityDoc } from '../../lib/types';
+import { formatStudentIdentityLine } from '../../lib/studentDisplay';
 import { useSchoolModules } from '../../lib/ModuleAccessContext';
 import {
   ConfirmDialog,
@@ -625,8 +626,7 @@ export function StudentPromotionPage({
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-white truncate">{s.payload?.name}</p>
                       <p className="text-xs text-slate-300 truncate">
-                        {s.payload?.className || 'Unassigned'}
-                        {s.payload?.rollNo ? ` · Roll #${s.payload.rollNo}` : ''}
+                        {formatStudentIdentityLine(s.payload)}
                       </p>
                       <p className="text-[11px] mt-0.5 font-semibold">
                         {draft.skipped ? (

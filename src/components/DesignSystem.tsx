@@ -126,8 +126,13 @@ export function IconContainer({
   className?: string;
 }) {
   const sizeCls =
-    size === 'sm' ? 'w-8 h-8 rounded-lg' : size === 'lg' ? 'w-12 h-12 rounded-2xl' : 'w-10 h-10 rounded-xl';
-  const iconCls = size === 'sm' ? 'w-4 h-4' : size === 'lg' ? 'w-6 h-6' : 'w-5 h-5';
+    size === 'sm'
+      ? 'w-6 h-6 sm:w-8 sm:h-8 rounded-md sm:rounded-lg'
+      : size === 'lg'
+        ? 'w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl'
+        : 'w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl';
+  const iconCls =
+    size === 'sm' ? 'w-3 h-3 sm:w-4 sm:h-4' : size === 'lg' ? 'w-4.5 h-4.5 sm:w-6 sm:h-6' : 'w-4 h-4 sm:w-5 sm:h-5';
   return (
     <div
       className={`${sizeCls} bg-gradient-to-br border flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${TONE_ICON_CLASSES[tone]} ${className}`}
@@ -165,14 +170,14 @@ export function GlassCard({
             el.style.setProperty('--shine-y', `${(((e.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`);
           }
         }}
-        className={`${base} group text-left w-full cursor-pointer ${className}`}
+        className={`${base} group text-left w-full min-w-0 cursor-pointer ${className}`}
       >
         {children}
       </button>
     );
   }
   return (
-    <div onPointerMove={onPointerMove} className={`${base} group ${className}`}>
+    <div onPointerMove={onPointerMove} className={`${base} group min-w-0 ${className}`}>
       {children}
     </div>
   );
@@ -196,18 +201,18 @@ export function DashboardCard({
   className?: string;
 }) {
   return (
-    <GlassCard tone={tone} className={`p-4 sm:p-5 flex flex-col justify-between ${className}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2 mb-4 relative z-[3]">
+    <GlassCard tone={tone} className={`p-2.5 sm:p-5 flex flex-col justify-between ${className}`}>
+      <div className="flex flex-wrap items-start justify-between gap-1.5 sm:gap-2 mb-2.5 sm:mb-4 relative z-[3]">
         <div className="min-w-0">
           {eyebrow && (
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-400">{eyebrow}</p>
+            <p className="text-[9.5px] sm:text-[10px] font-bold uppercase tracking-[0.14em] sm:tracking-[0.16em] text-cyan-400">{eyebrow}</p>
           )}
-          <h3 className="text-sm sm:text-base font-bold text-white leading-snug mt-0.5">{title}</h3>
-          {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
+          <h3 className="text-[13px] sm:text-base font-bold text-white leading-snug mt-0.5">{title}</h3>
+          {subtitle && <p className="text-[10.5px] sm:text-xs text-slate-400 mt-0.5">{subtitle}</p>}
         </div>
         {action && <div className="shrink-0">{action}</div>}
       </div>
-      <div className="relative z-[3] flex-1">{children}</div>
+      <div className="relative z-[3] flex-1 min-w-0 w-full">{children}</div>
     </GlassCard>
   );
 }
@@ -288,14 +293,14 @@ export function StatCard({
       : 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30';
 
   const cardInner = (
-    <div className="relative z-[3] flex items-start justify-between gap-3">
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="flex items-center gap-2.5">
+    <div className="relative z-[3] flex items-start justify-between gap-1.5 sm:gap-3">
+      <div className="min-w-0 flex-1 space-y-1 sm:space-y-1.5">
+        <div className="flex items-center gap-1.5 sm:gap-2.5">
           <IconContainer icon={icon} tone={tone} size="sm" />
-          <span className="text-xs font-semibold text-slate-300 truncate">{title}</span>
+          <span className="text-[10.5px] sm:text-xs font-semibold text-slate-300 truncate">{title}</span>
         </div>
-        <div className="flex items-baseline gap-2 flex-wrap pt-0.5">
-          <p className="text-2xl font-extrabold text-white tracking-tight tabular-nums">
+        <div className="flex items-baseline gap-1.5 sm:gap-2 flex-wrap pt-0.5">
+          <p className="text-base sm:text-2xl font-extrabold text-white tracking-tight tabular-nums leading-tight">
             {numericValue !== undefined ? (
               <AnimatedNumber value={numericValue} prefix={prefix} suffix={suffix} />
             ) : (
@@ -303,16 +308,16 @@ export function StatCard({
             )}
           </p>
           {trend && (
-            <span className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${trendCls}`}>
+            <span className={`hidden sm:inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${trendCls}`}>
               {trendDirection === 'up' && <ArrowUpRight className="w-3 h-3" />}
               {trendDirection === 'down' && <ArrowDownRight className="w-3 h-3" />}
               {trend}
             </span>
           )}
         </div>
-        {description && <p className="text-[11px] text-slate-400 leading-snug truncate">{description}</p>}
+        {description && <p className="text-[9.5px] sm:text-[11px] text-slate-400 leading-snug line-clamp-2 sm:truncate">{description}</p>}
       </div>
-      {sparkline && <div className="shrink-0 self-center">{sparkline}</div>}
+      {sparkline && <div className="hidden sm:block shrink-0 self-center">{sparkline}</div>}
     </div>
   );
 
@@ -323,7 +328,7 @@ export function StatCard({
       transition={{ duration: 0.24, delay, ease: [0.22, 1, 0.36, 1] }}
       className="h-full"
     >
-      <GlassCard tone={tone} onClick={onClick} className="p-4 h-full flex flex-col justify-between">
+      <GlassCard tone={tone} onClick={onClick} className="p-2.5 sm:p-4 h-full flex flex-col justify-between">
         {cardInner}
       </GlassCard>
     </motion.div>
@@ -375,14 +380,14 @@ export function SearchInput({
 }) {
   return (
     <div className={`relative flex items-center ${className}`}>
-      <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+      <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400 absolute left-2.5 sm:left-3 pointer-events-none" />
       <input
         ref={inputRef}
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full h-10 pl-9 pr-14 rounded-xl border border-[#24497d] bg-[#081530] text-xs sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 transition"
+        className="w-full h-9 sm:h-10 pl-8 sm:pl-9 pr-10 sm:pr-14 rounded-xl border border-[#24497d] bg-[#081530] text-xs sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 transition"
       />
       {value ? (
         <button
@@ -514,13 +519,13 @@ export function NotificationDropdown({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="relative p-2.5 rounded-xl border border-[#264b80] bg-[#0a1b3f] text-slate-200 hover:text-cyan-300 hover:border-cyan-400/50 transition cursor-pointer"
+        className="relative p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl border border-[#264b80] bg-[#0a1b3f] text-slate-200 hover:text-cyan-300 hover:border-cyan-400/50 transition cursor-pointer"
         aria-label="Notifications"
         aria-expanded={open}
       >
-        <Bell className="w-4 h-4" />
+        <Bell className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow-[0_0_10px_rgba(244,63,94,0.6)]">
+          <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] sm:min-w-[17px] sm:h-[17px] px-0.5 sm:px-1 rounded-full bg-rose-500 text-white text-[9px] sm:text-[10px] font-bold flex items-center justify-center shadow-[0_0_10px_rgba(244,63,94,0.6)]">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
@@ -665,11 +670,11 @@ export function UserProfileMenu({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-2 pl-2 pr-2.5 py-1.5 rounded-xl border border-[#264b80] bg-[#0a1b3f] hover:border-cyan-400/50 transition cursor-pointer"
+        className="flex items-center gap-1 sm:gap-2 pl-1 pr-1.5 py-1 sm:pl-2 sm:pr-2.5 sm:py-1.5 rounded-lg sm:rounded-xl border border-[#264b80] bg-[#0a1b3f] hover:border-cyan-400/50 transition cursor-pointer"
         aria-label="User profile menu"
         aria-expanded={open}
       >
-        <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-cyan-400 via-blue-500 to-violet-600 flex items-center justify-center text-[11px] font-extrabold text-white shrink-0">
+        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-md sm:rounded-lg bg-gradient-to-br from-cyan-400 via-blue-500 to-violet-600 flex items-center justify-center text-[10px] sm:text-[11px] font-extrabold text-white shrink-0">
           {initials}
         </div>
         <div className="leading-tight text-left hidden xl:block max-w-[140px]">

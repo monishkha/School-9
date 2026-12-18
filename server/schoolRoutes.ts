@@ -908,6 +908,16 @@ export function createSchoolRouter(deps: SchoolRoutesDeps) {
       if (subcollection === 'school_settings' && docId === 'attendance_security') {
         return res.status(403).json({ error: 'Attendance Unlock PIN must be managed via /attendance/pin.' });
       }
+      if (
+        subcollection === 'school_settings' &&
+        docId === 'doc_templates' &&
+        !ctx.isSchoolAdmin &&
+        !ctx.isPlatformOwner &&
+        !ctx.permissions.includes('*') &&
+        !['principal', 'vice_principal'].includes(String(ctx.portalSession.roleKey || '').trim().toLowerCase())
+      ) {
+        return res.status(403).json({ error: 'Only School Admin or Principal can update school document formats.' });
+      }
 
       if (subcollection === 'salary_runs' && payload?.monthLabel) {
         const monthLabelStr = String(payload.monthLabel).trim();
@@ -1024,6 +1034,17 @@ export function createSchoolRouter(deps: SchoolRoutesDeps) {
         return res.status(resolved.errorStatus || 403).json(resolved.errorBody);
       }
       const { ctx } = resolved;
+
+      if (
+        subcollection === 'school_settings' &&
+        docId === 'doc_templates' &&
+        !ctx.isSchoolAdmin &&
+        !ctx.isPlatformOwner &&
+        !ctx.permissions.includes('*') &&
+        !['principal', 'vice_principal'].includes(String(ctx.portalSession.roleKey || '').trim().toLowerCase())
+      ) {
+        return res.status(403).json({ error: 'Only School Admin or Principal can update school document formats.' });
+      }
 
       const entitlement = checkSubcollectionEntitlement(subcollection, ctx.enabledModules);
       if (!entitlement.allowed) {

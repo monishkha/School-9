@@ -1581,10 +1581,6 @@ export function DepartmentsView({
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!form.name.trim()) return;
-    if ((Number(form.budget) || 0) < 0) {
-      notify('Annual budget cannot be negative.', 'error');
-      return;
-    }
     const reqMods = getDepartmentRequiredModules({ name: form.name.trim(), code: form.code.trim() });
     const blocked = reqMods.find((m) => !isModuleEnabledInList(enabledModules, m));
     if (blocked) {
@@ -1597,7 +1593,7 @@ export function DepartmentsView({
       const payload = {
         name: form.name.trim(),
         code: form.code.trim() || form.name.trim().slice(0, 4).toUpperCase(),
-        budget: Number(form.budget) || 0,
+        budget: editing ? Number(editing.payload?.budget || 0) : 0,
         headStaffId: form.headStaffId,
         headName: head?.payload?.name || 'Unassigned',
       };
@@ -1662,11 +1658,6 @@ export function DepartmentsView({
     [departments, enabledModules],
   );
 
-  const totalBudget = useMemo(
-    () => visibleDepartments.reduce((s, d) => s + Number(d.payload?.budget || 0), 0),
-    [visibleDepartments],
-  );
-
   async function seedMissingCoreDepartments() {
     if (!missingCoreDepts.length) return;
     setBusy(true);
@@ -1691,7 +1682,7 @@ export function DepartmentsView({
         });
       }
       await load();
-      notify(`Initialized ${missingCoreDepts.length} active department(s) with starter budgets.`);
+      notify(`Initialized ${missingCoreDepts.length} active department(s).`);
     } catch (err: any) {
       notify(err?.message || 'Unable to initialize departments.', 'error');
     } finally {
@@ -1707,7 +1698,6 @@ export function DepartmentsView({
         </h3>
         <input className="erp-input" required placeholder="Department Name (e.g. Office, Finance, HR, Academic)" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <input className="erp-input" placeholder="Code (e.g. OFF, FIN, HR, ACD)" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
-        <input type="number" min={0} className="erp-input" placeholder="Annual Budget (₹)" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} />
         <select className="erp-input" value={form.headStaffId} onChange={(e) => setForm({ ...form, headStaffId: e.target.value })}>
           <option value="">Department Head (Optional)</option>
           {staff.map((s) => (
@@ -1742,7 +1732,7 @@ export function DepartmentsView({
               onClick={seedMissingCoreDepartments}
               className="w-full erp-btn-secondary text-xs"
             >
-              <Sparkles className="w-3.5 h-3.5 text-cyan-300" /> Setup Enabled Departments &amp; Budgets
+              <Sparkles className="w-3.5 h-3.5 text-cyan-300" /> Setup Default Departments
             </button>
           </div>
         )}
@@ -1750,10 +1740,7 @@ export function DepartmentsView({
       <div className="erp-glass rounded-2xl p-4 sm:p-5 lg:col-span-8 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="text-slate-300">
-            <b>{visibleDepartments.length}</b> active module department(s)
-          </span>
-          <span className="text-cyan-300 font-semibold tabular-nums">
-            Total Allocated Budget: {formatMoney(totalBudget)}
+            <b>{visibleDepartments.length}</b> active department(s)
           </span>
         </div>
         <DataTable
@@ -1763,7 +1750,6 @@ export function DepartmentsView({
             { key: 'code', header: 'Code', render: (r) => <span className="font-mono text-cyan-300">{r.payload?.code}</span> },
             { key: 'name', header: 'Department', render: (r) => <b>{r.payload?.name}</b> },
             { key: 'head', header: 'Head', render: (r) => r.payload?.headName || '—' },
-            { key: 'budget', header: 'Budget', render: (r) => <span className="tabular-nums">{formatMoney(r.payload?.budget)}</span> },
             {
               key: 'staff',
               header: 'Members',

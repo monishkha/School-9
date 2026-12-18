@@ -27,8 +27,8 @@ import {
   updateSchoolRecord,
 } from '../../lib/erpDb';
 import { formatDateIN } from '../../lib/dateFormat';
+import { formatClassSection, formatStudentIdentityLine } from '../../lib/studentDisplay';
 import { downloadXlsx } from '../../lib/exports';
-import { SyllabusAndExamsView } from './SyllabusAndExamsView';
 import {
   getClassSortOrder,
   getStandardClassSpec,
@@ -766,7 +766,7 @@ export function StudentsView({
               sortValue: (r) => r.payload?.className || '',
               render: (r) => (
                 <div className="space-y-1">
-                  <div className="font-semibold text-white">{r.payload?.className || 'Unassigned'}</div>
+                  <div className="font-semibold text-white">{formatClassSection(r.payload?.className, r.payload?.section) || 'Unassigned'}</div>
                   <div className="flex flex-wrap gap-1">
                     {r.payload?.streamLabel && (
                       <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-semibold text-indigo-200">
@@ -939,7 +939,7 @@ export function StudentsView({
                   {p.totalOnboardingFee > 0 && (
                     <div className="rounded-xl border border-[#1f3e70] bg-[#081530] p-3.5 space-y-1 tabular-nums">
                       <p className="font-semibold text-emerald-300">Onboarding Fee Profile</p>
-                      <p><b className="text-slate-400">Admission:</b> {formatMoney(p.admissionFee || 0)} · <b className="text-slate-400">Tuition:</b> {formatMoney(p.tuitionFee || 0)}</p>
+                      <p><b className="text-slate-400">Admission:</b> {formatMoney(p.admissionFee || 0)} · <b className="text-slate-400">School Fee:</b> {formatMoney(p.tuitionFee || 0)}</p>
                       <p><b className="text-slate-400">Lab/Activity:</b> {formatMoney(p.examLabFee || 0)} · <b className="text-slate-400">Net Total:</b> {formatMoney(p.totalOnboardingFee || 0)}</p>
                     </div>
                   )}
@@ -1197,7 +1197,13 @@ export function StudentsView({
               render: (r) => (
                 <div>
                   <b>{r.payload?.studentName}</b>
-                  <p className="text-[11px] text-slate-400">{r.payload?.admissionNo} · Last Class: {r.payload?.lastClassName || '—'}</p>
+                  <p className="text-[11px] text-slate-400">
+                    {formatStudentIdentityLine({
+                      fatherName: r.payload?.fatherName || r.payload?.guardianName,
+                      className: r.payload?.lastClassName,
+                      section: r.payload?.section,
+                    })}
+                  </p>
                 </div>
               ),
             },
@@ -1973,9 +1979,9 @@ export function AcademicsView({
   session: PortalSession;
   authUser: User;
   notify: (msg: string, type?: 'success' | 'error') => void;
-  initialSubTab?: 'classes' | 'subjects' | 'timetable' | 'syllabus' | 'exams';
+  initialSubTab?: 'classes' | 'subjects' | 'timetable';
 }) {
-  const [subTab, setSubTab] = useState<'classes' | 'subjects' | 'timetable' | 'syllabus' | 'exams'>(initialSubTab);
+  const [subTab, setSubTab] = useState<'classes' | 'subjects' | 'timetable'>(initialSubTab);
   const [classes, setClasses] = useState<Array<SchoolEntityDoc<any>>>([]);
   const [subjects, setSubjects] = useState<Array<SchoolEntityDoc<any>>>([]);
   const [staff, setStaff] = useState<Array<SchoolEntityDoc<any>>>([]);
@@ -2227,8 +2233,6 @@ export function AcademicsView({
           ['classes', 'Classes & Sections', GraduationCap],
           ['subjects', 'Subjects', BookOpen],
           ['timetable', 'Timetable', CalendarClock],
-          ['syllabus', 'Syllabus Progress', BookOpen],
-          ['exams', 'Tests & Marks', FileCheck2],
         ].map(([k, label, Icon]: any) => (
           <button
             key={k}
@@ -2544,15 +2548,6 @@ export function AcademicsView({
             />
           </div>
         </div>
-      )}
-
-      {(subTab === 'syllabus' || subTab === 'exams') && (
-        <SyllabusAndExamsView
-          session={session}
-          authUser={authUser}
-          notify={notify}
-          initialTab={subTab}
-        />
       )}
 
       <ConfirmDialog

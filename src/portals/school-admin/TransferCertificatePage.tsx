@@ -20,6 +20,8 @@ import {
   tsToIso,
 } from '../../lib/erpDb';
 import { generateTransferCertificatePdf } from '../../lib/exports';
+import { formatStudentIdentityLine } from '../../lib/studentDisplay';
+import { getCachedDocumentTemplates, subscribeDocumentTemplates } from '../../lib/documentTemplates';
 import { useSchoolModules } from '../../lib/ModuleAccessContext';
 import { PortalSession, SchoolEntityDoc, SchoolRecord } from '../../lib/types';
 import { usePlatformTheme } from '../../lib/useTheme';
@@ -88,6 +90,9 @@ export function TransferCertificatePage({
   const canIssue = hasAccess('students', 'edit') || hasAccess('students', 'create');
 
   const [activeTab, setActiveTab] = useState<'issue' | 'registry'>('issue');
+  const [, setTplTick] = useState(0);
+  useEffect(() => subscribeDocumentTemplates(() => setTplTick((n) => n + 1)), []);
+  const docTpl = getCachedDocumentTemplates(session.schoolId);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -328,97 +333,178 @@ export function TransferCertificatePage({
     }
   }
 
-  function handlePrintCertificate(certData: Record<string, any>) {
-    const win = window.open('', '_blank', 'width=900,height=780');
-    if (!win) {
-      generateTransferCertificatePdf({
-        schoolName: certData.schoolName || session.schoolName,
-        schoolCode: certData.schoolCode || session.schoolCode,
-        schoolAddress: certData.schoolAddress || resolveSchoolAddress(school),
-        principalName: certData.principalName || school?.principalName,
-        tcNumber: certData.tcNumber,
-        issueDate: certData.issueDate,
-        dateOfLeaving: certData.dateOfLeaving,
-        studentName: certData.studentName,
-        admissionNo: certData.admissionNo,
-        guardianName: certData.guardianName,
-        motherName: certData.motherName,
-        dob: certData.dob,
-        lastClassName: certData.lastClassName,
-        academicSession: certData.academicSession,
-        reason: certData.reason,
-        conduct: certData.conduct,
-        pendingDues: certData.pendingDues,
-        remarks: certData.remarks,
-        issuedBy: certData.issuedBy,
-      });
-      return;
-    }
-    const duesText =
-      Number(certData.pendingDues || 0) > 0
-        ? `Pending Dues: INR ${Number(certData.pendingDues).toLocaleString('en-IN')}`
-        : 'All School, Hostel & Transport Dues Cleared';
-    const esc = (v: unknown) =>
-      String(v ?? '—').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch));
+  function downloadTcPdf(certData: Record<string, any>) {
+    generateTransferCertificatePdf({
+      schoolId: session.schoolId,
+      template: docTpl,
+      schoolName: certData.schoolName || session.schoolName,
+      schoolCode: certData.schoolCode || session.schoolCode,
+      schoolAddress: certData.schoolAddress || resolveSchoolAddress(school),
+      principalName: certData.principalName || school?.principalName,
+      tcNumber: certData.tcNumber,
+      issueDate: certData.issueDate,
+      dateOfLeaving: certData.dateOfLeaving,
+      studentName: certData.studentName,
+      admissionNo: certData.admissionNo,
+      guardianName: certData.guardianName,
+      motherName: certData.motherName,
+      dob: certData.dob,
+      lastClassName: certData.lastClassName,
+      academicSession: certData.academicSession,
+      reason: certData.reason,
+      conduct: certData.conduct,
+      pendingDues: certData.pendingDues,
+      remarks: certData.remarks,
+      issuedBy: certData.issuedBy,
+    });
+  }
 
-    win.document.write(`<!doctype html>
-<html>
-<head>
-  <title>Transfer Certificate — ${esc(certData.tcNumber)}</title>
-  <style>
-    body { font-family: Arial, Helvetica, sans-serif; padding: 28px; color: #0f172a; background: #fff; }
-    .sheet { max-width: 780px; margin: 0 auto; border: 3px solid #1e3a8a; padding: 24px 28px; position: relative; }
-    .header { text-align: center; border-bottom: 2px solid #1e3a8a; padding-bottom: 12px; margin-bottom: 16px; }
-    .header h1 { margin: 0; font-size: 22px; color: #0f172a; text-transform: uppercase; letter-spacing: 0.5px; }
-    .header p { margin: 4px 0 0; font-size: 12px; color: #475569; }
-    .badge { display: inline-block; margin-top: 10px; padding: 5px 16px; background: #0c1d42; color: #fde047; font-weight: bold; font-size: 13px; letter-spacing: 1px; }
-    .meta { display: flex; justify-content: space-between; background: #f1f5f9; padding: 8px 12px; font-size: 12px; font-weight: bold; margin-bottom: 16px; border: 1px solid #cbd5e1; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
-    td.lbl { width: 42%; font-weight: 600; color: #334155; }
-    .decl { margin-top: 18px; font-size: 12px; font-style: italic; color: #475569; }
-    .footer { margin-top: 38px; display: flex; justify-content: space-between; align-items: flex-end; }
-    .seal { width: 112px; height: 112px; border: 2px dashed #1d4ed8; border-radius: 50%; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 10px; font-weight: bold; color: #1d4ed8; }
-    .sign-block { text-align: center; min-width: 170px; border-top: 1px solid #334155; padding-top: 6px; font-size: 12px; }
-    @media print { body { padding: 0; } .no-print { display: none; } }
-  </style>
-</head>
-<body>
-  <div class="sheet">
-    <div class="header">
-      <h1>${esc(certData.schoolName || session.schoolName)}</h1>
-      <p>${esc(certData.schoolAddress || resolveSchoolAddress(school) || session.schoolCode)}</p>
-      <div class="badge">TRANSFER CERTIFICATE</div>
-    </div>
-    <div class="meta">
-      <span>TC No.: ${esc(certData.tcNumber)}</span>
-      <span>Admission No.: ${esc(certData.admissionNo)}</span>
-      <span>Issue Date: ${esc(certData.issueDate)}</span>
-    </div>
-    <table>
-      <tr><td class="lbl">1. Student Name</td><td>${esc(certData.studentName)}</td></tr>
-      <tr><td class="lbl">2. Father / Guardian Name</td><td>${esc(certData.guardianName)}</td></tr>
-      <tr><td class="lbl">3. Mother Name</td><td>${esc(certData.motherName)}</td></tr>
-      <tr><td class="lbl">4. Date of Birth</td><td>${esc(certData.dob)}</td></tr>
-      <tr><td class="lbl">5. Class Last Studied</td><td>${esc(certData.lastClassName)}</td></tr>
-      <tr><td class="lbl">6. Academic Session</td><td>${esc(certData.academicSession)}</td></tr>
-      <tr><td class="lbl">7. Date of Leaving School</td><td>${esc(certData.dateOfLeaving || certData.issueDate)}</td></tr>
-      <tr><td class="lbl">8. Reason for Leaving</td><td>${esc(certData.reason)}</td></tr>
-      <tr><td class="lbl">9. Conduct &amp; Character</td><td>${esc(certData.conduct)}</td></tr>
-      <tr><td class="lbl">10. Fee &amp; Dues Clearance</td><td>${esc(duesText)}</td></tr>
-      <tr><td class="lbl">11. Remarks</td><td>${esc(certData.remarks || '—')}</td></tr>
-    </table>
-    <p class="decl">Certified that the above particulars match the official School Admission and Withdrawal Register.</p>
-    <div class="footer">
-      <div class="seal">OFFICIAL<br/>SCHOOL SEAL<br/>/ STAMP</div>
-      <div class="sign-block">Prepared / Verified By<br/><small>${esc(certData.issuedBy || session.name)}</small></div>
-      <div class="sign-block"><b>Principal / Head of School</b><br/><small>${esc(certData.principalName || school?.principalName || 'Signature & Stamp')}</small></div>
-    </div>
-  </div>
-  <script>window.onload = function(){ window.print(); };</script>
-</body>
-</html>`);
-    win.document.close();
+  function handlePrintCertificate(certData: Record<string, any>) {
+    downloadTcPdf(certData);
+    notify('TC PDF downloaded in your school format — open the file to print.');
+  }
+
+  function renderTcSheet(certData: Record<string, any>) {
+    const cfg = docTpl.tc;
+    const accent = cfg.accentColor || '#1e3a8a';
+    const isCustomFull = cfg.style === 'custom' && Boolean(cfg.customBgDataUrl) && !cfg.useCustomBgAsHeaderOnly;
+    const isCustomHeader = cfg.style === 'custom' && Boolean(cfg.customBgDataUrl) && cfg.useCustomBgAsHeaderOnly;
+    return (
+      <div
+        className="relative rounded-xl bg-white text-slate-900 overflow-hidden shadow-md"
+        style={{ border: cfg.style === 'minimal' ? `1px solid ${accent}` : `2px solid ${accent}` }}
+      >
+        {isCustomFull && (
+          <img
+            src={cfg.customBgDataUrl}
+            alt="School TC format"
+            className="absolute inset-0 w-full h-full object-cover opacity-90 pointer-events-none"
+          />
+        )}
+        <div className="relative z-10 p-4 sm:p-5 space-y-3">
+          {isCustomHeader ? (
+            <div className="text-center border-b-2 pb-2 bg-white" style={{ borderColor: accent }}>
+              <img src={cfg.customBgDataUrl} alt="School TC header" className="w-full max-h-28 object-contain" />
+              <span
+                className="inline-block mt-1.5 px-3 py-0.5 rounded text-[11px] font-bold tracking-wider text-white"
+                style={{ backgroundColor: accent }}
+              >
+                {cfg.title || 'TRANSFER CERTIFICATE'}
+              </span>
+            </div>
+          ) : isCustomFull ? (
+            <div className="pt-14" />
+          ) : (
+            <div
+              className="text-center pb-3 -mx-4 -mt-4 sm:-mx-5 sm:-mt-5 px-4 pt-3 sm:px-5"
+              style={{
+                backgroundColor: cfg.style === 'formal' ? accent : '#ffffff',
+                color: cfg.style === 'formal' ? '#ffffff' : '#0f172a',
+                borderBottom: `2px solid ${accent}`,
+              }}
+            >
+              <div className="flex items-center justify-center gap-2.5">
+                {cfg.showLogo && docTpl.branding.logoDataUrl && (
+                  <img
+                    src={docTpl.branding.logoDataUrl}
+                    alt="Logo"
+                    className="w-10 h-10 rounded bg-white p-0.5 object-contain shrink-0"
+                  />
+                )}
+                <div className="min-w-0">
+                  <p className="text-base font-extrabold uppercase tracking-wide truncate">
+                    {certData.schoolName || session.schoolName}
+                  </p>
+                  {(certData.schoolAddress || docTpl.branding.boardName) && (
+                    <p className="text-[11px] opacity-85 truncate">
+                      {[certData.schoolAddress, docTpl.branding.boardName, docTpl.branding.affiliationNo ? `Aff: ${docTpl.branding.affiliationNo}` : '']
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <span
+                className="inline-block mt-2 px-3 py-1 rounded text-[11px] font-bold tracking-wider"
+                style={{
+                  backgroundColor: cfg.style === 'formal' ? '#0f172a' : accent,
+                  color: cfg.style === 'formal' ? '#fde047' : '#ffffff',
+                }}
+              >
+                {cfg.title || 'TRANSFER CERTIFICATE'}
+              </span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-100/95 border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900">
+            <span>TC No.: {certData.tcNumber}</span>
+            <span>Adm No.: {certData.admissionNo || '—'}</span>
+            <span>Date: {formatDateIN(certData.issueDate)}</span>
+          </div>
+
+          <div className="divide-y divide-slate-200 text-xs bg-white/90 rounded-lg px-2 border border-slate-200">
+            {[
+              ['Student Name', certData.studentName],
+              ['Father / Guardian Name', certData.guardianName || '—'],
+              ['Mother Name', certData.motherName || '—'],
+              ['Date of Birth', certData.dob || '—'],
+              ['Class Last Studied', `${certData.lastClassName || '—'}${certData.academicSession ? ` (${certData.academicSession})` : ''}`],
+              ['Date of Leaving', formatDateIN(certData.dateOfLeaving || certData.issueDate)],
+              ['Reason for Leaving', certData.reason],
+              ['Conduct & Character', certData.conduct || 'Good'],
+              [
+                'Fee Clearance',
+                Number(certData.pendingDues || 0) > 0
+                  ? `Pending Dues: ${formatMoney(certData.pendingDues)}`
+                  : 'All Dues Cleared (No Dues)',
+              ],
+              ['Remarks', certData.remarks || '—'],
+            ].map(([lbl, val]) => (
+              <div key={String(lbl)} className="grid grid-cols-12 py-1.5 gap-2">
+                <span className="col-span-5 font-semibold text-slate-600">{lbl}</span>
+                <span className="col-span-7 font-medium text-slate-950 break-words">{val}</span>
+              </div>
+            ))}
+          </div>
+
+          {cfg.declaration && (
+            <p className="text-[10.5px] italic text-slate-600 bg-white/80 rounded px-1">{cfg.declaration}</p>
+          )}
+
+          <div className="pt-4 mt-2 border-t border-slate-200 flex flex-wrap items-end justify-between gap-4">
+            {cfg.showStamp ? (
+              docTpl.branding.stampDataUrl ? (
+                <img src={docTpl.branding.stampDataUrl} alt="School Stamp" className="w-16 h-16 object-contain shrink-0" />
+              ) : (
+                <div
+                  className="w-16 h-16 rounded-full border-2 border-dashed flex flex-col items-center justify-center text-[8px] font-bold text-center leading-tight shrink-0"
+                  style={{ borderColor: accent, color: accent }}
+                >
+                  <span>SCHOOL</span>
+                  <span>SEAL /</span>
+                  <span>STAMP</span>
+                </div>
+              )
+            ) : <span />}
+            <div className="text-center min-w-[110px] border-t border-slate-400 pt-1 text-[11px] text-slate-700">
+              <p className="font-semibold">{cfg.midSignLabel || 'Prepared By'}</p>
+              <p className="text-[10px] text-slate-500">{certData.issuedBy || session.name}</p>
+            </div>
+            <div className="text-center min-w-[130px] text-[11px] text-slate-900">
+              {cfg.showSignature && docTpl.branding.signatureDataUrl && (
+                <img src={docTpl.branding.signatureDataUrl} alt="Principal Signature" className="h-9 mx-auto object-contain mb-0.5" />
+              )}
+              <div className="border-t border-slate-700 pt-1">
+                <p className="font-bold">{cfg.rightSignLabel || 'Principal Sign & Stamp'}</p>
+                <p className="text-[10px] text-slate-600">
+                  {certData.principalName || school?.principalName || 'Head of School'}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const cardBg =
@@ -737,7 +823,7 @@ export function TransferCertificatePage({
                   </button>
                   <button
                     type="button"
-                    onClick={() => generateTransferCertificatePdf(liveCertificateData)}
+                    onClick={() => downloadTcPdf(liveCertificateData)}
                     className="erp-btn-secondary text-xs whitespace-nowrap"
                   >
                     <Download className="w-3.5 h-3.5" /> Download Draft PDF
@@ -770,7 +856,7 @@ export function TransferCertificatePage({
               {liveCertificateData && (
                 <button
                   type="button"
-                  onClick={() => generateTransferCertificatePdf(liveCertificateData)}
+                  onClick={() => downloadTcPdf(liveCertificateData)}
                   className="erp-btn-secondary text-xs whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" /> PDF
@@ -791,68 +877,7 @@ export function TransferCertificatePage({
                 </p>
               </div>
             ) : (
-              <div className="rounded-xl border-2 border-blue-800 bg-white text-slate-900 p-4 sm:p-5 shadow-md space-y-3">
-                <div className="text-center border-b-2 border-blue-900 pb-3">
-                  <p className="text-base font-extrabold uppercase tracking-wide text-slate-950">
-                    {liveCertificateData.schoolName}
-                  </p>
-                  {liveCertificateData.schoolAddress && (
-                    <p className="text-[11px] text-slate-600">{liveCertificateData.schoolAddress}</p>
-                  )}
-                  <span className="inline-block mt-2 px-3 py-1 rounded bg-slate-900 text-amber-300 text-[11px] font-bold tracking-wider">
-                    TRANSFER CERTIFICATE
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-100 border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900">
-                  <span>TC No.: {liveCertificateData.tcNumber}</span>
-                  <span>Adm No.: {liveCertificateData.admissionNo}</span>
-                  <span>Date: {formatDateIN(liveCertificateData.issueDate)}</span>
-                </div>
-
-                <div className="divide-y divide-slate-200 text-xs">
-                  {[
-                    ['Student Name', liveCertificateData.studentName],
-                    ['Father / Guardian Name', liveCertificateData.guardianName],
-                    ['Mother Name', liveCertificateData.motherName],
-                    ['Date of Birth', liveCertificateData.dob],
-                    ['Class Last Studied', `${liveCertificateData.lastClassName} (${liveCertificateData.academicSession})`],
-                    ['Date of Leaving', formatDateIN(liveCertificateData.dateOfLeaving)],
-                    ['Reason for Leaving', liveCertificateData.reason],
-                    ['Conduct & Character', liveCertificateData.conduct],
-                    [
-                      'Fee Clearance',
-                      liveCertificateData.pendingDues > 0
-                        ? `Pending Dues: ${formatMoney(liveCertificateData.pendingDues)}`
-                        : 'All Dues Cleared (No Dues)',
-                    ],
-                    ['Remarks', liveCertificateData.remarks || '—'],
-                  ].map(([lbl, val]) => (
-                    <div key={lbl} className="grid grid-cols-12 py-1.5 gap-2">
-                      <span className="col-span-5 font-semibold text-slate-600">{lbl}</span>
-                      <span className="col-span-7 font-medium text-slate-950">{val}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="pt-4 mt-2 border-t border-slate-200 flex flex-wrap items-end justify-between gap-4">
-                  <div className="w-20 h-20 rounded-full border-2 border-dashed border-blue-700 flex flex-col items-center justify-center text-[9px] font-bold text-blue-800 text-center leading-tight shrink-0">
-                    <span>SCHOOL</span>
-                    <span>SEAL /</span>
-                    <span>STAMP</span>
-                  </div>
-                  <div className="text-center min-w-[120px] border-t border-slate-400 pt-1 text-[11px] text-slate-700">
-                    <p className="font-semibold">Prepared By</p>
-                    <p className="text-[10px] text-slate-500">{liveCertificateData.issuedBy}</p>
-                  </div>
-                  <div className="text-center min-w-[140px] border-t border-slate-700 pt-1 text-[11px] text-slate-900">
-                    <p className="font-bold">Principal Sign &amp; Stamp</p>
-                    <p className="text-[10px] text-slate-600">
-                      {liveCertificateData.principalName || 'Head of Institution'}
-                    </p>
-                  </div>
-                </div>
-              </div>
+              renderTcSheet(liveCertificateData)
             )}
           </div>
         </div>
@@ -918,7 +943,11 @@ export function TransferCertificatePage({
                   <div>
                     <b>{r.payload?.studentName}</b>
                     <p className={`text-[11px] ${mutedText}`}>
-                      Adm: {r.payload?.admissionNo || '—'} · Guardian: {r.payload?.guardianName || '—'}
+                      {formatStudentIdentityLine({
+                        fatherName: r.payload?.fatherName || r.payload?.guardianName,
+                        className: r.payload?.lastClassName,
+                        section: r.payload?.section,
+                      })}
                     </p>
                   </div>
                 ),
@@ -1000,7 +1029,7 @@ export function TransferCertificatePage({
                       </button>
                       <button
                         type="button"
-                        onClick={() => generateTransferCertificatePdf(certPayload)}
+                        onClick={() => downloadTcPdf(certPayload)}
                         className="erp-btn-secondary text-[11px] !py-1 !px-2.5 whitespace-nowrap"
                       >
                         <Download className="w-3 h-3" /> PDF
@@ -1031,69 +1060,7 @@ export function TransferCertificatePage({
       >
         {previewRecord && (
           <div className="space-y-4">
-            <div className="rounded-xl border-2 border-blue-800 bg-white text-slate-900 p-5 space-y-3">
-              <div className="text-center border-b-2 border-blue-900 pb-3">
-                <p className="text-base font-extrabold uppercase text-slate-950">
-                  {previewRecord.schoolName || session.schoolName}
-                </p>
-                {previewRecord.schoolAddress && (
-                  <p className="text-xs text-slate-600">{previewRecord.schoolAddress}</p>
-                )}
-                <span className="inline-block mt-2 px-3 py-1 rounded bg-slate-900 text-amber-300 text-xs font-bold tracking-wider">
-                  TRANSFER CERTIFICATE
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-100 border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900">
-                <span>TC No.: {previewRecord.tcNumber}</span>
-                <span>Adm No.: {previewRecord.admissionNo || '—'}</span>
-                <span>Issue Date: {formatDateIN(previewRecord.issueDate)}</span>
-              </div>
-
-              <div className="divide-y divide-slate-200 text-xs">
-                {[
-                  ['Student Name', previewRecord.studentName],
-                  ['Father / Guardian Name', previewRecord.guardianName || '—'],
-                  ['Mother Name', previewRecord.motherName || '—'],
-                  ['Date of Birth', previewRecord.dob || '—'],
-                  ['Class Last Studied', previewRecord.lastClassName || '—'],
-                  ['Academic Session', previewRecord.academicSession || '—'],
-                  ['Date of Leaving', formatDateIN(previewRecord.dateOfLeaving || previewRecord.issueDate)],
-                  ['Reason for Leaving', previewRecord.reason],
-                  ['Character & Conduct', previewRecord.conduct || 'Good'],
-                  [
-                    'Fee & Dues Status',
-                    Number(previewRecord.pendingDues || 0) > 0
-                      ? `Pending: ${formatMoney(previewRecord.pendingDues)}`
-                      : 'All Dues Cleared (No Dues)',
-                  ],
-                  ['Remarks', previewRecord.remarks || '—'],
-                ].map(([lbl, val]) => (
-                  <div key={lbl} className="grid grid-cols-12 py-1.5 gap-2">
-                    <span className="col-span-5 font-semibold text-slate-600">{lbl}</span>
-                    <span className="col-span-7 font-medium text-slate-950">{val}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="pt-4 border-t border-slate-200 flex flex-wrap items-end justify-between gap-4">
-                <div className="w-20 h-20 rounded-full border-2 border-dashed border-blue-700 flex flex-col items-center justify-center text-[9px] font-bold text-blue-800 text-center leading-tight">
-                  <span>SCHOOL</span>
-                  <span>SEAL /</span>
-                  <span>STAMP</span>
-                </div>
-                <div className="text-center min-w-[120px] border-t border-slate-400 pt-1 text-[11px] text-slate-700">
-                  <p className="font-semibold">Prepared By</p>
-                  <p className="text-[10px] text-slate-500">{previewRecord.issuedBy || session.name}</p>
-                </div>
-                <div className="text-center min-w-[140px] border-t border-slate-700 pt-1 text-[11px] text-slate-900">
-                  <p className="font-bold">Principal Sign &amp; Stamp</p>
-                  <p className="text-[10px] text-slate-600">
-                    {previewRecord.principalName || school?.principalName || 'Head of Institution'}
-                  </p>
-                </div>
-              </div>
-            </div>
+            {renderTcSheet(previewRecord)}
 
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" onClick={() => setPreviewRecord(null)} className="erp-btn-secondary">
@@ -1101,36 +1068,7 @@ export function TransferCertificatePage({
               </button>
               <button
                 type="button"
-                onClick={() => handlePrintCertificate(previewRecord)}
-                className="erp-btn-secondary"
-              >
-                <Printer className="w-4 h-4" /> Print with Seal &amp; Sign
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  generateTransferCertificatePdf({
-                    schoolName: previewRecord.schoolName || session.schoolName,
-                    schoolCode: previewRecord.schoolCode || session.schoolCode,
-                    schoolAddress: previewRecord.schoolAddress || resolveSchoolAddress(school),
-                    principalName: previewRecord.principalName || school?.principalName,
-                    tcNumber: previewRecord.tcNumber,
-                    issueDate: previewRecord.issueDate,
-                    dateOfLeaving: previewRecord.dateOfLeaving,
-                    studentName: previewRecord.studentName,
-                    admissionNo: previewRecord.admissionNo,
-                    guardianName: previewRecord.guardianName,
-                    motherName: previewRecord.motherName,
-                    dob: previewRecord.dob,
-                    lastClassName: previewRecord.lastClassName,
-                    academicSession: previewRecord.academicSession,
-                    reason: previewRecord.reason,
-                    conduct: previewRecord.conduct,
-                    pendingDues: previewRecord.pendingDues,
-                    remarks: previewRecord.remarks,
-                    issuedBy: previewRecord.issuedBy,
-                  })
-                }
+                onClick={() => downloadTcPdf(previewRecord)}
                 className="erp-btn-primary"
               >
                 <Download className="w-4 h-4" /> Download Official TC PDF

@@ -49,7 +49,7 @@ export function AttendanceModuleNav({
   ];
 
   return (
-    <div className="erp-glass rounded-2xl p-2.5 flex flex-wrap items-center gap-2">
+    <div className="erp-glass rounded-2xl p-1.5 sm:p-2.5 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar sm:flex-wrap">
       {steps.map((step, idx) => {
         const Icon = step.icon;
         const isActive = activePage === step.id;
@@ -58,16 +58,16 @@ export function AttendanceModuleNav({
             <button
               type="button"
               onClick={() => onNavigate(step.id)}
-              className={`flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-left transition ${
+              className={`shrink-0 flex items-center gap-1.5 sm:gap-2.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-left transition ${
                 isActive
                   ? 'bg-gradient-to-r from-[#0ea5e9] via-[#3b82f6] to-[#7c3aed] text-white shadow-[0_6px_18px_rgba(14,165,233,0.3)]'
                   : 'border border-[#24497d] bg-[#081530]/80 text-slate-300 hover:border-cyan-400/50 hover:text-white'
               }`}
             >
-              <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-cyan-400'}`} />
+              <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isActive ? 'text-white' : 'text-cyan-400'}`} />
               <div>
-                <p className="text-xs font-bold leading-tight">{step.label}</p>
-                <p className={`text-[10px] leading-tight ${isActive ? 'text-cyan-100' : 'text-slate-400'}`}>
+                <p className="text-[11px] sm:text-xs font-bold leading-tight whitespace-nowrap">{step.label}</p>
+                <p className={`hidden sm:block text-[10px] leading-tight ${isActive ? 'text-cyan-100' : 'text-slate-400'}`}>
                   {step.subtitle}
                 </p>
               </div>

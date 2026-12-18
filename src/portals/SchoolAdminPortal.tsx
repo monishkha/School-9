@@ -8,7 +8,6 @@ import {
   BookOpen,
   Building2,
   Bus,
-  CalendarCheck,
   CalendarDays,
   ChartNoAxesCombined,
   CheckCheck,
@@ -35,14 +34,14 @@ import {
   Plus,
   Receipt,
   RefreshCw,
-  Scale,
   Send,
-  Settings2,
+  Settings,
   Shield,
   Sliders,
   UserCheck,
   UserPlus,
   Users,
+  Utensils,
   Wallet,
   X,
 } from 'lucide-react';
@@ -54,6 +53,7 @@ import {
   createSupportTicket,
   listPlatformAnnouncements,
   listPlatformNotifications,
+  listSubscriptionPlans,
   listSupportTickets,
   markNotificationRead,
   populateCurrentSchoolSampleData,
@@ -63,16 +63,22 @@ import {
 } from '../lib/erpDb';
 import { getSchoolSubscriptionState } from '../lib/platformAnalytics';
 import { ModuleAccessProvider, useSchoolModules } from '../lib/ModuleAccessContext';
-import { MODULE_CATALOG } from '../lib/moduleCatalog';
 import {
   PlatformAnnouncement,
   PlatformNotification,
   PortalSession,
   SchoolEntityDoc,
   SchoolRecord,
+  SubscriptionPlan,
   SupportTicket,
 } from '../lib/types';
 import { setActiveDropdownSchoolId } from '../lib/customDropdownOptions';
+import {
+  getCachedDocumentTemplates,
+  loadSchoolDocumentTemplates,
+  setActiveTemplateSchoolId,
+  subscribeDocumentTemplates,
+} from '../lib/documentTemplates';
 import {
   Breadcrumbs,
   CreatableSelect,
@@ -80,7 +86,6 @@ import {
   GlassCard,
   Modal,
   NotificationDropdown,
-  PhoneNumberInput,
   SearchInput,
   SideDrawer,
   SkeletonLoader,
@@ -89,13 +94,12 @@ import {
 } from '../components/UiPrimitives';
 import { usePlatformTheme } from '../lib/useTheme';
 import { SchoolDashboardView } from './school-admin/SchoolDashboardView';
-import { AttendanceView } from './school-admin/AttendanceView';
+import { SchoolSettingsModal } from './school-admin/SchoolSettingsModal';
 import { AttendanceCalendarPage } from './school-admin/AttendanceCalendarPage';
 import { EmployeeAttendancePage } from './school-admin/EmployeeAttendancePage';
 import { MonthlyAttendanceSummaryPage } from './school-admin/MonthlyAttendanceSummaryPage';
 import { MonthlyAttendanceDetailPage } from './school-admin/MonthlyAttendanceDetailPage';
 import { AdmissionsView, StudentsView } from './school-admin/AcademicsViews';
-import { SyllabusAndExamsView } from './school-admin/SyllabusAndExamsView';
 import { StudentPromotionPage } from './school-admin/StudentPromotionPage';
 import { TransferCertificatePage } from './school-admin/TransferCertificatePage';
 import {
@@ -110,15 +114,19 @@ import {
   ExpensesFundsView,
   FeesView,
   PayrollView,
-  ReconciliationView,
 } from './school-admin/FinanceViews';
 import {
   CalendarView,
   CustomFieldsView,
   DocumentsView,
+  HostelView,
+  InventoryVendorsView,
+  MessView,
   ReportsAuditView,
+  TransportView,
 } from './school-admin/OperationsViews';
 import { ExecutiveDeptSummariesView } from './school-admin/ExecutiveDeptSummariesView';
+import { SectionDashboardHeader, SegmentedTabBar, SegmentedTabItem } from './school-admin/SectionDashboardHeader';
 
 interface NavItem {
   id: string;
@@ -130,43 +138,40 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'overview', label: 'Executive Dashboard', tabLabel: 'Overview', group: 'CORE', moduleKey: 'dashboard', icon: Home },
+  { id: 'overview', label: 'Dashboard', tabLabel: 'Dashboard', group: 'CORE', moduleKey: 'dashboard', icon: Home },
 
-  { id: 'students', label: 'Students Directory', tabLabel: 'Students', group: 'CORE', moduleKey: 'students', icon: Users },
+  { id: 'students', label: 'Students', tabLabel: 'Students', group: 'CORE', moduleKey: 'students', icon: Users },
   { id: 'admissions', label: 'Admissions', tabLabel: 'Admissions', group: 'CORE', moduleKey: 'admissions', icon: UserPlus },
   { id: 'student_promotion', label: 'Student Promotion', tabLabel: 'Student Promotion', group: 'CORE', moduleKey: 'students', icon: Layers },
-  { id: 'transfer_certificate', label: 'Transfer Certificates (TC)', tabLabel: 'Transfer Certificates', group: 'CORE', moduleKey: 'students', icon: FileText },
+  { id: 'transfer_certificate', label: 'Transfer Certificate (TC)', tabLabel: 'Transfer Certificate', group: 'CORE', moduleKey: 'students', icon: FileText },
 
-  { id: 'attendance', label: 'Student Attendance', tabLabel: 'Student Attendance', group: 'CORE', moduleKey: 'attendance', icon: CalendarCheck },
-  { id: 'syllabus_exams', label: 'Syllabus & Test Marks', tabLabel: 'Syllabus & Marks', group: 'CORE', moduleKey: 'academics', icon: BookOpen },
-  { id: 'attendance_calendar', label: 'Attendance Calendar', tabLabel: 'Calendar & Rules', group: 'CORE', moduleKey: 'attendance', icon: CalendarDays },
-  { id: 'employee_attendance', label: 'Employee Attendance', tabLabel: 'Employee Attendance', group: 'CORE', moduleKey: 'attendance', icon: UserCheck },
-  { id: 'monthly_attendance_summary', label: 'Monthly Attendance Summary', tabLabel: 'Monthly Summary', group: 'CORE', moduleKey: 'attendance', icon: ClipboardList },
-  { id: 'monthly_attendance_detail', label: 'Employee Monthly Detail', tabLabel: 'Employee Detail', group: 'CORE', moduleKey: 'attendance', icon: CalendarDays },
+  { id: 'attendance_calendar', label: 'Holidays & Shifts', tabLabel: 'Holidays & Shifts', group: 'CORE', moduleKey: 'attendance', icon: CalendarDays },
+  { id: 'employee_attendance', label: 'Staff Attendance', tabLabel: 'Staff Attendance', group: 'CORE', moduleKey: 'attendance', icon: UserCheck },
+  { id: 'monthly_attendance_summary', label: 'Monthly Summary', tabLabel: 'Monthly Summary', group: 'CORE', moduleKey: 'attendance', icon: ClipboardList },
+  { id: 'monthly_attendance_detail', label: 'Staff Monthly Detail', tabLabel: 'Staff Detail', group: 'CORE', moduleKey: 'attendance', icon: CalendarDays },
 
-  { id: 'fees', label: 'Fees & Income Summary', tabLabel: 'Fees & Income', group: 'CORE', moduleKey: 'fees', icon: IndianRupee },
-  { id: 'payroll', label: 'Payroll & Salaries', tabLabel: 'Payroll & Salaries', group: 'CORE', moduleKey: 'payroll', icon: Wallet },
-  { id: 'expenses', label: 'Fund & Expense Approvals', tabLabel: 'Funds & Expenses', group: 'CORE', moduleKey: 'expenses', icon: Receipt },
-  { id: 'reconciliation', label: 'Reconciliation', tabLabel: 'Reconciliation', group: 'CORE', moduleKey: 'reconciliation', icon: Scale },
+  { id: 'fees', label: 'Student Fees', tabLabel: 'Fees & Income', group: 'CORE', moduleKey: 'fees', icon: IndianRupee },
+  { id: 'payroll', label: 'Salary & Payroll', tabLabel: 'Salary & Payroll', group: 'CORE', moduleKey: 'payroll', icon: Wallet },
+  { id: 'expenses', label: 'Funds & Expenses', tabLabel: 'Funds & Expenses', group: 'CORE', moduleKey: 'expenses', icon: Receipt },
 
-  { id: 'teachers', label: 'Teachers Faculty', tabLabel: 'Teachers', group: 'CORE', moduleKey: 'teachers', icon: GraduationCap },
-  { id: 'staff', label: 'Non-Teaching Staff', tabLabel: 'Staff Directory', group: 'CORE', moduleKey: 'staff', icon: UserCheck },
-  { id: 'leave_hr', label: 'Leave & HR Approvals', tabLabel: 'Leave & HR Desk', group: 'CORE', moduleKey: 'leave_hr', icon: Layers },
-  { id: 'roles', label: 'Roles & Permissions', tabLabel: 'Roles & Access', group: 'CORE', moduleKey: 'roles', icon: Shield },
-  { id: 'departments', label: 'Departments & Budgets', tabLabel: 'Departments', group: 'CORE', moduleKey: 'departments', icon: Building2 },
-  { id: 'org_chain', label: 'Organization Chain', tabLabel: 'Org Chain', group: 'CORE', moduleKey: 'departments', icon: Network },
+  { id: 'teachers', label: 'Teachers', tabLabel: 'Teachers', group: 'CORE', moduleKey: 'teachers', icon: GraduationCap },
+  { id: 'staff', label: 'Other Staff', tabLabel: 'Staff List', group: 'CORE', moduleKey: 'staff', icon: UserCheck },
+  { id: 'leave_hr', label: 'Leaves & Approvals', tabLabel: 'Leaves & HR', group: 'CORE', moduleKey: 'leave_hr', icon: Layers },
+  { id: 'roles', label: 'Roles & Access', tabLabel: 'Roles & Access', group: 'CORE', moduleKey: 'roles', icon: Shield },
+  { id: 'departments', label: 'Departments', tabLabel: 'Departments', group: 'CORE', moduleKey: 'departments', icon: Building2 },
+  { id: 'org_chain', label: 'Staff Hierarchy', tabLabel: 'Hierarchy', group: 'CORE', moduleKey: 'departments', icon: Network },
 
-  { id: 'dept_transport', label: 'Transport Summary', tabLabel: 'Transport', group: 'OPERATIONS & ADMIN', moduleKey: 'transport', icon: Bus },
-  { id: 'dept_hostel', label: 'Hostel & Mess Summary', tabLabel: 'Hostel & Mess', group: 'OPERATIONS & ADMIN', moduleKey: 'hostel', icon: BedDouble },
-  { id: 'dept_academics', label: 'Academics Summary', tabLabel: 'Academics', group: 'OPERATIONS & ADMIN', moduleKey: 'academics', icon: BookOpen },
-  { id: 'dept_inventory', label: 'Inventory Spend Summary', tabLabel: 'Inventory & Maint.', group: 'OPERATIONS & ADMIN', moduleKey: 'inventory', icon: Package },
+  { id: 'dept_transport', label: 'Bus & Transport', tabLabel: 'Bus & Transport', group: 'OPERATIONS & ADMIN', moduleKey: 'transport', icon: Bus },
+  { id: 'dept_hostel', label: 'Hostel & Mess', tabLabel: 'Hostel & Mess', group: 'OPERATIONS & ADMIN', moduleKey: 'hostel', icon: BedDouble },
+  { id: 'dept_academics', label: 'Classes & Subjects', tabLabel: 'Classes & Subjects', group: 'OPERATIONS & ADMIN', moduleKey: 'academics', icon: BookOpen },
+  { id: 'dept_inventory', label: 'Store & Stock', tabLabel: 'Store & Stock', group: 'OPERATIONS & ADMIN', moduleKey: 'inventory', icon: Package },
 
   { id: 'calendar', label: 'School Calendar', tabLabel: 'School Calendar', group: 'OPERATIONS & ADMIN', moduleKey: 'dashboard', icon: CalendarDays },
-  { id: 'documents', label: 'Document Center', tabLabel: 'Document Vault', group: 'OPERATIONS & ADMIN', moduleKey: 'documents', icon: FileText },
+  { id: 'documents', label: 'Documents', tabLabel: 'Documents', group: 'OPERATIONS & ADMIN', moduleKey: 'documents', icon: FileText },
 
-  { id: 'reports', label: 'Reports & Audit Logs', tabLabel: 'Reports & Audit', group: 'OPERATIONS & ADMIN', moduleKey: 'audit', icon: ChartNoAxesCombined },
-  { id: 'excel_import', label: 'Excel Data Import', tabLabel: 'Excel Import', group: 'OPERATIONS & ADMIN', moduleKey: 'imports', icon: FileSpreadsheet },
-  { id: 'custom_fields', label: 'Custom Fields', tabLabel: 'Custom Fields', group: 'OPERATIONS & ADMIN', moduleKey: 'custom_fields', icon: Sliders },
+  { id: 'reports', label: 'Reports & Log', tabLabel: 'Reports & Log', group: 'OPERATIONS & ADMIN', moduleKey: 'audit', icon: ChartNoAxesCombined },
+  { id: 'excel_import', label: 'Upload Excel', tabLabel: 'Upload Excel', group: 'OPERATIONS & ADMIN', moduleKey: 'imports', icon: FileSpreadsheet },
+  { id: 'custom_fields', label: 'Extra Fields', tabLabel: 'Extra Fields', group: 'OPERATIONS & ADMIN', moduleKey: 'custom_fields', icon: Sliders },
 ];
 
 interface NavHubDef {
@@ -178,30 +183,30 @@ interface NavHubDef {
 }
 
 const NAV_HUBS: NavHubDef[] = [
-  { id: 'overview', label: 'Overview', group: 'CORE', icon: Home, targetIds: ['overview'] },
+  { id: 'overview', label: 'Dashboard', group: 'CORE', icon: Home, targetIds: ['overview'] },
   {
     id: 'students_hub',
-    label: 'Student Management',
+    label: 'Students',
     group: 'CORE',
     icon: GraduationCap,
-    targetIds: ['students', 'admissions', 'attendance', 'syllabus_exams', 'student_promotion', 'transfer_certificate'],
+    targetIds: ['students', 'admissions', 'student_promotion', 'transfer_certificate', 'fees'],
   },
   {
     id: 'hr_hub',
-    label: 'Staff & Teacher Management',
+    label: 'Teachers & Staff',
     group: 'CORE',
     icon: UserCheck,
-    targetIds: ['teachers', 'staff', 'employee_attendance', 'attendance_calendar', 'monthly_attendance_summary', 'monthly_attendance_detail', 'leave_hr', 'payroll', 'roles', 'departments', 'org_chain'],
+    targetIds: ['staff', 'teachers', 'employee_attendance', 'monthly_attendance_summary', 'monthly_attendance_detail', 'attendance_calendar', 'leave_hr', 'payroll', 'departments', 'org_chain', 'roles'],
   },
-  { id: 'finance_hub', label: 'Finance & Accounts', group: 'CORE', icon: IndianRupee, targetIds: ['fees', 'expenses', 'reconciliation'] },
+  { id: 'finance_hub', label: 'Fees & Accounts', group: 'CORE', icon: IndianRupee, targetIds: ['expenses'] },
   {
     id: 'campus_hub',
-    label: 'Campus Departments',
+    label: 'Campus Operations',
     group: 'OPERATIONS & ADMIN',
     icon: Building2,
     targetIds: ['dept_transport', 'dept_hostel', 'dept_academics', 'dept_inventory'],
   },
-  { id: 'ops_hub', label: 'Calendar & Vault', group: 'OPERATIONS & ADMIN', icon: CalendarDays, targetIds: ['calendar', 'documents'] },
+  { id: 'ops_hub', label: 'Calendar & Files', group: 'OPERATIONS & ADMIN', icon: CalendarDays, targetIds: ['calendar', 'documents'] },
   { id: 'admin_tools_hub', label: 'Reports & Tools', group: 'OPERATIONS & ADMIN', icon: ChartNoAxesCombined, targetIds: ['reports', 'excel_import', 'custom_fields'] },
 ];
 
@@ -236,81 +241,76 @@ const DRAWER_SECTIONS: DrawerSectionDef[] = [
   {
     id: 'student_management',
     title: '1. Student Management',
-    subtitle: 'Admissions, roster, attendance, marks & fees',
+    subtitle: 'Admissions, student list & fees',
     icon: GraduationCap,
     tone: 'sky',
     items: [
-      { key: 'students', targetTab: 'students', label: 'Student List', icon: Users, action: 'student_active' },
-      { key: 'admissions', targetTab: 'admissions', label: 'Admission Management', icon: UserPlus },
-      { key: 'attendance', targetTab: 'attendance', label: 'Student Attendance', icon: CalendarCheck },
-      { key: 'syllabus_exams', targetTab: 'syllabus_exams', label: 'Syllabus & Test Marks', icon: BookOpen },
+      { key: 'student_dashboard', targetTab: 'students', label: 'Student Dashboard', icon: ChartNoAxesCombined, action: 'student_active' },
+      { key: 'admissions', targetTab: 'admissions', label: 'Admissions', icon: UserPlus },
       { key: 'student_fees', targetTab: 'fees', label: 'Student Fees', icon: IndianRupee },
       { key: 'student_promotion', targetTab: 'student_promotion', label: 'Student Promotion', icon: Layers },
-      { key: 'transfer_certificate', targetTab: 'transfer_certificate', label: 'Transfer Certificates (TC)', icon: FileText },
+      { key: 'transfer_certificate', targetTab: 'transfer_certificate', label: 'Transfer Certificate (TC)', icon: FileText },
       { key: 'student_docs', targetTab: 'documents', label: 'Student Documents', icon: FileText, action: 'student_docs' },
       { key: 'student_reports', targetTab: 'reports', label: 'Student Reports', icon: ChartNoAxesCombined, action: 'student_reports' },
-      { key: 'students_alumni', targetTab: 'students', label: 'Alumni / Graduated', icon: GraduationCap, action: 'student_alumni' },
+      { key: 'students_alumni', targetTab: 'students', label: 'Passed Out / Alumni', icon: GraduationCap, action: 'student_alumni' },
       { key: 'students_archived', targetTab: 'students', label: 'Archived Students', icon: ClipboardList, action: 'student_archived' },
     ],
   },
   {
     id: 'staff_management',
-    title: '2. Staff & Teacher Management',
-    subtitle: 'Directory, attendance, leaves & payroll',
+    title: '2. Teachers & Staff',
+    subtitle: 'Staff dashboard, attendance, leaves & salary',
     icon: Users,
     tone: 'emerald',
     items: [
-      { key: 'teachers', targetTab: 'teachers', label: 'Teachers Faculty', icon: GraduationCap },
-      { key: 'staff_all', targetTab: 'staff', label: 'Employee / Staff List', icon: Users, action: 'staff_all' },
-      { key: 'staff_add', targetTab: 'staff', label: 'Add New Employee', icon: UserPlus, action: 'staff_add' },
-      { key: 'employee_attendance', targetTab: 'employee_attendance', label: 'Employee Attendance', icon: UserCheck },
+      { key: 'staff_dashboard', targetTab: 'staff', label: 'Staff Dashboard', icon: ChartNoAxesCombined, action: 'staff_all' },
+      { key: 'teachers', targetTab: 'teachers', label: 'Teachers', icon: GraduationCap },
+      { key: 'employee_attendance', targetTab: 'employee_attendance', label: 'Staff Attendance', icon: UserCheck },
       { key: 'monthly_attendance_summary', targetTab: 'monthly_attendance_summary', label: 'Monthly Summary', icon: ClipboardList },
-      { key: 'monthly_attendance_detail', targetTab: 'monthly_attendance_detail', label: 'Employee Monthly Detail', icon: CalendarDays },
-      { key: 'attendance_calendar', targetTab: 'attendance_calendar', label: 'Attendance Calendar', icon: CalendarDays },
-      { key: 'leave_hr', targetTab: 'leave_hr', label: 'Leave & HR Approvals', icon: Layers },
-      { key: 'payroll', targetTab: 'payroll', label: 'Payroll & Salaries', icon: Wallet },
-      { key: 'departments', targetTab: 'departments', label: 'Departments & Budgets', icon: Building2 },
-      { key: 'org_chain', targetTab: 'org_chain', label: 'Organization Chain', icon: Network },
-      { key: 'roles', targetTab: 'roles', label: 'Roles & Permissions', icon: Shield },
+      { key: 'monthly_attendance_detail', targetTab: 'monthly_attendance_detail', label: 'Staff Monthly Detail', icon: CalendarDays },
+      { key: 'attendance_calendar', targetTab: 'attendance_calendar', label: 'Holidays & Shifts', icon: CalendarDays },
+      { key: 'leave_hr', targetTab: 'leave_hr', label: 'Leaves & Approvals', icon: Layers },
+      { key: 'payroll', targetTab: 'payroll', label: 'Salary & Payroll', icon: Wallet },
+      { key: 'departments', targetTab: 'departments', label: 'Departments', icon: Building2 },
+      { key: 'org_chain', targetTab: 'org_chain', label: 'Staff Hierarchy', icon: Network },
+      { key: 'roles', targetTab: 'roles', label: 'Roles & Access', icon: Shield },
     ],
   },
   {
     id: 'finance_approvals',
-    title: '3. Finance & Accounts',
-    subtitle: 'Income, expenses & reconciliation',
+    title: '3. Fees & Accounts',
+    subtitle: 'School funds & expenses',
     icon: IndianRupee,
     tone: 'amber',
     items: [
-      { key: 'fees', targetTab: 'fees', label: 'Fees & Income Summary', icon: IndianRupee },
-      { key: 'expenses', targetTab: 'expenses', label: 'Fund & Expense Approvals', icon: Receipt },
-      { key: 'reconciliation', targetTab: 'reconciliation', label: 'Reconciliation', icon: Scale },
+      { key: 'expenses', targetTab: 'expenses', label: 'Funds & Expenses', icon: Receipt },
     ],
   },
   {
     id: 'campus_departments',
-    title: '4. Campus Departments',
-    subtitle: 'Transport, hostel, classes & stock',
+    title: '4. Campus & Bus',
+    subtitle: 'Buses, drivers, hostel, classes & store',
     icon: Building2,
     tone: 'violet',
     items: [
-      { key: 'dept_transport', targetTab: 'dept_transport', label: 'Transport Summary', icon: Bus },
-      { key: 'dept_hostel', targetTab: 'dept_hostel', label: 'Hostel & Mess Summary', icon: BedDouble },
-      { key: 'dept_academics', targetTab: 'dept_academics', label: 'Academics & Classes', icon: BookOpen },
-      { key: 'dept_inventory', targetTab: 'dept_inventory', label: 'Inventory & Maintenance', icon: Package },
+      { key: 'dept_transport', targetTab: 'dept_transport', label: 'Bus & Transport', icon: Bus },
+      { key: 'dept_hostel', targetTab: 'dept_hostel', label: 'Hostel & Mess', icon: BedDouble },
+      { key: 'dept_academics', targetTab: 'dept_academics', label: 'Classes & Subjects', icon: BookOpen },
+      { key: 'dept_inventory', targetTab: 'dept_inventory', label: 'Store & Stock', icon: Package },
     ],
   },
   {
     id: 'calendar_vault_tools',
-    title: '5. Calendar, Vault & Tools',
-    subtitle: 'Events, documents, imports & setup',
+    title: '5. Calendar, Files & Tools',
+    subtitle: 'Events, documents, reports & Excel upload',
     icon: ChartNoAxesCombined,
     tone: 'slate',
     items: [
       { key: 'calendar', targetTab: 'calendar', label: 'School Calendar', icon: CalendarDays },
-      { key: 'documents', targetTab: 'documents', label: 'Document Center', icon: FileText, action: 'all_docs' },
-      { key: 'reports', targetTab: 'reports', label: 'Reports & Audit Logs', icon: ChartNoAxesCombined, action: 'all_reports' },
-      { key: 'excel_import', targetTab: 'excel_import', label: 'Excel Data Import', icon: FileSpreadsheet },
-      { key: 'custom_fields', targetTab: 'custom_fields', label: 'Custom Fields', icon: Sliders },
+      { key: 'documents', targetTab: 'documents', label: 'Documents', icon: FileText, action: 'all_docs' },
+      { key: 'reports', targetTab: 'reports', label: 'Reports & Log', icon: ChartNoAxesCombined, action: 'all_reports' },
+      { key: 'excel_import', targetTab: 'excel_import', label: 'Upload Excel', icon: FileSpreadsheet },
+      { key: 'custom_fields', targetTab: 'custom_fields', label: 'Extra Fields', icon: Sliders },
     ],
   },
 ];
@@ -326,7 +326,9 @@ export function SchoolAdminPortal(props: {
 }) {
   useEffect(() => {
     setActiveDropdownSchoolId(props.session.schoolId);
-  }, [props.session.schoolId]);
+    setActiveTemplateSchoolId(props.session.schoolId);
+    loadSchoolDocumentTemplates(props.session.schoolId, props.authUser).catch(() => {});
+  }, [props.session.schoolId, props.authUser]);
   return (
     <ModuleAccessProvider
       schoolId={props.session.schoolId}
@@ -383,7 +385,6 @@ function SchoolAdminPortalInner({
           (hasAccess('expenses', 'view') || hasAccess('fund_requests', 'view'))
         );
       }
-      if (item.id === 'reconciliation') return isModuleEnabled('finance') && hasAccess('reconciliation', 'view');
       if (item.id === 'teachers') {
         return (
           isAnyModuleEnabled(['teachers', 'academics']) &&
@@ -396,8 +397,8 @@ function SchoolAdminPortalInner({
       if (item.id === 'roles') return isModuleEnabled('staff') && hasAccess('roles', 'view');
       if (item.id === 'departments') {
         return (
-          isAnyModuleEnabled(['staff', 'office', 'budgets']) &&
-          (hasAccess('departments', 'view') || hasAccess('office', 'view') || hasAccess('budgets', 'view'))
+          isAnyModuleEnabled(['staff', 'office']) &&
+          (hasAccess('departments', 'view') || hasAccess('office', 'view'))
         );
       }
       if (item.id === 'org_chain') return isModuleEnabled('office') && hasAccess('departments', 'view');
@@ -407,7 +408,6 @@ function SchoolAdminPortalInner({
       if (item.id === 'transfer_certificate') return isModuleEnabled('students') && hasAccess('students', 'view');
       if (item.id === 'admissions') return isModuleEnabled('admissions') && hasAccess('admissions', 'view');
       if (
-        item.id === 'attendance' ||
         item.id === 'attendance_calendar' ||
         item.id === 'employee_attendance' ||
         item.id === 'monthly_attendance_summary' ||
@@ -468,13 +468,13 @@ function SchoolAdminPortalInner({
         const hasMess = isModuleEnabled('mess');
         return {
           ...item,
-          label: hasHostel && hasMess ? 'Hostel & Mess Summary' : hasMess ? 'Mess & Canteen Summary' : 'Hostel Summary',
+          label: hasHostel && hasMess ? 'Hostel & Mess' : hasMess ? 'Mess & Canteen' : 'Hostel',
         };
       }
       if (item.id === 'dept_academics') {
         return {
           ...item,
-          label: 'Academics Summary',
+          label: 'Classes & Subjects',
         };
       }
       if (item.id === 'dept_inventory') {
@@ -483,12 +483,12 @@ function SchoolAdminPortalInner({
         const hasMnt = isModuleEnabled('maintenance');
         const label =
           hasInv && hasMnt
-            ? 'Inventory & Maintenance'
+            ? 'Store & Repairs'
             : hasInv
-              ? 'Inventory Spend Summary'
+              ? 'Store & Stock'
               : hasPur
-                ? 'Purchase & Vendors'
-                : 'Maintenance Summary';
+                ? 'Purchases & Vendors'
+                : 'Repairs & Maintenance';
         return { ...item, label };
       }
       if (item.id === 'expenses') {
@@ -496,13 +496,13 @@ function SchoolAdminPortalInner({
         const hasExp = isModuleEnabled('expenses');
         return {
           ...item,
-          label: hasFund && hasExp ? 'Fund & Expense Approvals' : hasFund ? 'Fund Requests' : 'Expense Approvals',
+          label: hasFund && hasExp ? 'Funds & Expenses' : hasFund ? 'Fund Requests' : 'Expense Approvals',
         };
       }
       if (item.id === 'payroll') {
         return {
           ...item,
-          label: isModuleEnabled('payroll') ? 'Payroll & Salaries' : 'Salary Structures',
+          label: isModuleEnabled('payroll') ? 'Salary & Payroll' : 'Salary Structures',
         };
       }
       return item;
@@ -512,6 +512,18 @@ function SchoolAdminPortalInner({
   const { theme, toggleTheme } = usePlatformTheme();
   const prefersReduced = useReducedMotion();
   const [activeTab, setActiveTab] = useState<string>('overview');
+  const historyDepthRef = useRef<number>(0);
+  const [schoolLogoUrl, setSchoolLogoUrl] = useState<string>(
+    () => getCachedDocumentTemplates(session.schoolId).branding.logoDataUrl || '',
+  );
+
+  useEffect(() => {
+    const syncLogo = () => {
+      setSchoolLogoUrl(getCachedDocumentTemplates(session.schoolId).branding.logoDataUrl || '');
+    };
+    syncLogo();
+    return subscribeDocumentTemplates(syncLogo);
+  }, [session.schoolId]);
 
   useEffect(() => {
     if (modulesHydrated && activeTab !== 'overview' && !visibleNav.some((n) => n.id === activeTab)) {
@@ -552,6 +564,8 @@ function SchoolAdminPortalInner({
   const [notifOpen, setNotifOpen] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'info' | 'fee_receipt' | 'tc' | 'other' | 'app'>('info');
+  const [hostelSectionTab, setHostelSectionTab] = useState<'hostel' | 'mess'>('hostel');
   const [savingSettings, setSavingSettings] = useState(false);
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
@@ -568,12 +582,14 @@ function SchoolAdminPortalInner({
     postalCode: '',
   });
   const [announceForm, setAnnounceForm] = useState({ title: '', body: '', category: 'ANNOUNCEMENT' });
+  const [availablePlans, setAvailablePlans] = useState<SubscriptionPlan[]>([]);
+  const [loadingPlans, setLoadingPlans] = useState(false);
   const [subPayForm, setSubPayForm] = useState({
-    amount: '15000',
+    amount: '',
     utr: '',
     paymentMode: 'UPI',
-    planName: 'Pro',
-    billingCycle: 'Monthly',
+    planName: '',
+    billingCycle: '',
     remarks: '',
   });
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
@@ -663,11 +679,53 @@ function SchoolAdminPortalInner({
     setNotifications([]);
     setTickets([]);
     setActiveTab('overview');
+    setActiveNavKey('overview');
+    historyDepthRef.current = 0;
     try {
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(
+          { portal: 'school_admin', schoolId: session.schoolId, tab: 'overview', navKey: 'overview' },
+          '',
+        );
+      }
       setAcademicSession(localStorage.getItem(`erp_session_${session.schoolId}`) || '2025–26');
     } catch {
       setAcademicSession('2025–26');
     }
+  }, [session.schoolId]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = (evt: PopStateEvent) => {
+      setDrawerOpen(false);
+      const st = evt.state as
+        | {
+            portal?: string;
+            schoolId?: string;
+            tab?: string;
+            navKey?: string;
+            studentStatusFilter?: 'ACTIVE' | 'ALL' | 'ALUMNI' | 'ARCHIVED' | 'TRANSFERRED';
+            staffDirectoryScope?: 'all' | 'non_teaching' | 'teachers';
+            docCategoryFilter?: string;
+            reportEntityFilter?: string;
+          }
+        | null;
+      if (st?.portal === 'school_admin' && st.schoolId === session.schoolId && st.tab) {
+        historyDepthRef.current = Math.max(0, historyDepthRef.current - 1);
+        setActiveTab(st.tab);
+        setActiveNavKey(st.navKey || st.tab);
+        if (st.studentStatusFilter) setStudentStatusFilter(st.studentStatusFilter);
+        if (st.staffDirectoryScope) setStaffDirectoryScope(st.staffDirectoryScope);
+        if (typeof st.docCategoryFilter === 'string') setDocCategoryFilter(st.docCategoryFilter);
+        if (typeof st.reportEntityFilter === 'string') setReportEntityFilter(st.reportEntityFilter);
+        return;
+      }
+      historyDepthRef.current = 0;
+      setActiveTab('overview');
+      setActiveNavKey('overview');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, [session.schoolId]);
 
   useEffect(() => {
@@ -707,12 +765,6 @@ function SchoolAdminPortalInner({
 
   useEffect(() => {
     if (currentSchool) {
-      setSubPayForm((p) => ({
-        ...p,
-        amount: String(currentSchool.planPrice || 15000),
-        planName: currentSchool.planName || 'Pro',
-        billingCycle: currentSchool.billingCycle || 'Monthly',
-      }));
       setSchoolForm({
         name: currentSchool.name || '',
         phone: currentSchool.phone || '',
@@ -726,9 +778,51 @@ function SchoolAdminPortalInner({
     }
   }, [currentSchool?.id]);
 
-  async function handleSaveSchoolProfile(e: React.FormEvent) {
-    e.preventDefault();
-    if (!schoolForm.name.trim()) return;
+  // Load strictly Super Admin-published plans when Pay Plan modal opens (unselected by default)
+  useEffect(() => {
+    if (!paymentModalOpen) return;
+    let active = true;
+    setLoadingPlans(true);
+    setSubPayForm({
+      amount: '',
+      utr: '',
+      paymentMode: 'UPI',
+      planName: '',
+      billingCycle: '',
+      remarks: '',
+    });
+    listSubscriptionPlans(authUser)
+      .then((plans) => {
+        if (active) setAvailablePlans((plans || []).filter((p) => p.isActive !== false));
+      })
+      .catch(() => {
+        if (active) setAvailablePlans([]);
+      })
+      .finally(() => {
+        if (active) setLoadingPlans(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [paymentModalOpen, authUser]);
+
+  const superAdminPlanNames = useMemo(
+    () => Array.from(new Set(availablePlans.map((p) => p.name).filter(Boolean))),
+    [availablePlans],
+  );
+
+  const superAdminBillingCycles = useMemo(() => {
+    const source = subPayForm.planName
+      ? availablePlans.filter((p) => p.name === subPayForm.planName)
+      : availablePlans;
+    return Array.from(new Set(source.map((p) => p.billingCycle).filter(Boolean)));
+  }, [availablePlans, subPayForm.planName]);
+
+  async function saveSchoolProfileData(): Promise<boolean> {
+    if (!schoolForm.name.trim()) {
+      notify('School name is required.', 'error');
+      return false;
+    }
     setSavingSettings(true);
     try {
       const patch = {
@@ -743,10 +837,10 @@ function SchoolAdminPortalInner({
       };
       await updateSchoolProfile(session.schoolId, patch);
       setSchoolOverride(patch);
-      setSettingsOpen(false);
-      notify('School profile updated.');
+      return true;
     } catch (err: any) {
       notify(err?.message || 'Unable to update school settings.', 'error');
+      return false;
     } finally {
       setSavingSettings(false);
     }
@@ -841,12 +935,16 @@ function SchoolAdminPortalInner({
   async function handleSubmitSubscriptionPayment(e: React.FormEvent) {
     e.preventDefault();
     if (!currentSchool) return;
+    if (!subPayForm.planName || !subPayForm.billingCycle) {
+      notify('Please select a Plan and Billing Cycle provided by Super Admin.', 'error');
+      return;
+    }
     if (!subPayForm.utr.trim()) {
       notify('UTR / Bank Reference number is required.', 'error');
       return;
     }
     if (Number(subPayForm.amount || 0) <= 0) {
-      notify('Payment amount must be greater than zero.', 'error');
+      notify('Selected plan amount must be greater than zero.', 'error');
       return;
     }
     try {
@@ -859,7 +957,7 @@ function SchoolAdminPortalInner({
         remarks: subPayForm.remarks.trim(),
       });
       setPaymentModalOpen(false);
-      setSubPayForm((p) => ({ ...p, utr: '', remarks: '' }));
+      setSubPayForm({ amount: '', utr: '', paymentMode: 'UPI', planName: '', billingCycle: '', remarks: '' });
       notify('Subscription payment UTR submitted for Super Admin verification.');
     } catch (err: any) {
       notify(err?.message || 'Unable to submit subscription payment.', 'error');
@@ -960,41 +1058,133 @@ function SchoolAdminPortalInner({
     })).filter((sec) => sec.items.length > 0);
   }, [visibleNav]);
 
+  function pushNavHistory(
+    tabId: string,
+    navKey: string,
+    extra?: {
+      studentStatusFilter?: 'ACTIVE' | 'ALL' | 'ALUMNI' | 'ARCHIVED' | 'TRANSFERRED';
+      staffDirectoryScope?: 'all' | 'non_teaching' | 'teachers';
+      docCategoryFilter?: string;
+      reportEntityFilter?: string;
+    },
+  ) {
+    if (typeof window === 'undefined') return;
+    const cur = window.history.state as { portal?: string; schoolId?: string; tab?: string; navKey?: string } | null;
+    if (cur?.portal === 'school_admin' && cur.schoolId === session.schoolId && cur.tab === tabId && cur.navKey === navKey) {
+      return;
+    }
+    try {
+      window.history.pushState(
+        {
+          portal: 'school_admin',
+          schoolId: session.schoolId,
+          tab: tabId,
+          navKey,
+          studentStatusFilter: extra?.studentStatusFilter ?? studentStatusFilter,
+          staffDirectoryScope: extra?.staffDirectoryScope ?? staffDirectoryScope,
+          docCategoryFilter: extra?.docCategoryFilter ?? docCategoryFilter,
+          reportEntityFilter: extra?.reportEntityFilter ?? reportEntityFilter,
+        },
+        '',
+      );
+      historyDepthRef.current += 1;
+    } catch {
+      // ignore history errors in restricted frames
+    }
+  }
+
   function handleSelectDrawerItem(item: DrawerSubItemDef) {
+    let nextStudentStatus = studentStatusFilter;
+    let nextStaffScope = staffDirectoryScope;
+    let nextDocCat = docCategoryFilter;
+    let nextReportFilter = reportEntityFilter;
     setActiveNavKey(item.key);
     if (item.action === 'student_active') {
+      nextStudentStatus = 'ACTIVE';
       setStudentStatusFilter('ACTIVE');
     } else if (item.action === 'student_alumni') {
+      nextStudentStatus = 'ALUMNI';
       setStudentStatusFilter('ALUMNI');
     } else if (item.action === 'student_archived') {
+      nextStudentStatus = 'ARCHIVED';
       setStudentStatusFilter('ARCHIVED');
     } else if (item.action === 'student_docs') {
+      nextDocCat = 'student';
       setDocCategoryFilter('student');
     } else if (item.action === 'all_docs') {
+      nextDocCat = '';
       setDocCategoryFilter('');
     } else if (item.action === 'student_reports') {
+      nextReportFilter = 'student';
       setReportEntityFilter('student');
     } else if (item.action === 'all_reports') {
+      nextReportFilter = '';
       setReportEntityFilter('');
     } else if (item.action === 'staff_all') {
+      nextStaffScope = 'all';
       setStaffDirectoryScope('all');
     } else if (item.action === 'staff_add') {
+      nextStaffScope = 'all';
       setStaffDirectoryScope('all');
       setOpenAddStaffTrigger(true);
     } else if (item.targetTab === 'staff') {
+      nextStaffScope = 'non_teaching';
       setStaffDirectoryScope('non_teaching');
     }
+    pushNavHistory(item.targetTab, item.key, {
+      studentStatusFilter: nextStudentStatus,
+      staffDirectoryScope: nextStaffScope,
+      docCategoryFilter: nextDocCat,
+      reportEntityFilter: nextReportFilter,
+    });
     setActiveTab(item.targetTab);
     setDrawerOpen(false);
   }
 
   function navigateToTab(tabId: string, explicitKey?: string) {
+    const defaultKey =
+      tabId === 'students'
+        ? 'student_dashboard'
+        : tabId === 'staff'
+          ? 'staff_dashboard'
+          : tabId === 'fees'
+            ? 'student_fees'
+            : tabId;
+    const resolvedKey = explicitKey || defaultKey;
+    let nextStudentStatus = studentStatusFilter;
+    let nextStaffScope = staffDirectoryScope;
+    let nextDocCat = docCategoryFilter;
+    let nextReportFilter = reportEntityFilter;
     setActiveTab(tabId);
-    setActiveNavKey(explicitKey || tabId);
-    if (tabId === 'students' && !explicitKey) setStudentStatusFilter('ACTIVE');
-    if (tabId === 'staff' && !explicitKey) setStaffDirectoryScope('all');
-    if (tabId === 'documents' && !explicitKey) setDocCategoryFilter('');
-    if (tabId === 'reports' && !explicitKey) setReportEntityFilter('');
+    setActiveNavKey(resolvedKey);
+    if (tabId === 'students' && !explicitKey) {
+      nextStudentStatus = 'ACTIVE';
+      setStudentStatusFilter('ACTIVE');
+    }
+    if (tabId === 'staff' && !explicitKey) {
+      nextStaffScope = 'all';
+      setStaffDirectoryScope('all');
+    }
+    if (tabId === 'documents' && !explicitKey) {
+      nextDocCat = '';
+      setDocCategoryFilter('');
+    }
+    if (tabId === 'reports' && !explicitKey) {
+      nextReportFilter = '';
+      setReportEntityFilter('');
+    }
+    pushNavHistory(tabId, resolvedKey, {
+      studentStatusFilter: nextStudentStatus,
+      staffDirectoryScope: nextStaffScope,
+      docCategoryFilter: nextDocCat,
+      reportEntityFilter: nextReportFilter,
+    });
+    const parentSec =
+      DRAWER_SECTIONS.find((sec) => sec.items.some((it) => it.key === resolvedKey)) ||
+      DRAWER_SECTIONS.find((sec) => sec.items.some((it) => it.targetTab === tabId));
+    if (parentSec) {
+      setCollapsedSections((prev) => (prev[parentSec.id] ? { ...prev, [parentSec.id]: false } : prev));
+    }
   }
 
   function toggleSectionOpen(sectionId: string) {
@@ -1046,17 +1236,23 @@ function SchoolAdminPortalInner({
   const renderSidebarContent = (collapsed = false) => (
     <div className="flex flex-col h-full">
       {/* Brand header */}
-      <div className={`px-3.5 py-3.5 border-b ${theme === 'light' ? 'border-slate-200' : 'border-[#1c3869]'} flex items-center ${collapsed ? 'justify-center flex-col gap-2' : 'justify-between gap-2'}`}>
-        <div className={`flex items-center gap-2.5 min-w-0 ${collapsed ? 'justify-center' : ''}`}>
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 via-blue-500 to-violet-600 flex items-center justify-center shadow-[0_0_20px_rgba(34,211,238,0.45)] shrink-0">
-            <GraduationCap className="w-5 h-5 text-white" />
-          </div>
+      <div className={`px-3 py-2.5 sm:px-3.5 sm:py-3.5 border-b ${theme === 'light' ? 'border-slate-200' : 'border-[#1c3869]'} flex items-center ${collapsed ? 'justify-center flex-col gap-2' : 'justify-between gap-2'}`}>
+        <div className={`flex items-center gap-2 sm:gap-2.5 min-w-0 ${collapsed ? 'justify-center' : ''}`}>
+          {schoolLogoUrl ? (
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-white p-0.5 sm:p-1 border border-cyan-400/40 shadow-sm shrink-0 flex items-center justify-center overflow-hidden">
+              <img src={schoolLogoUrl} alt={currentSchool?.name || session.schoolName} className="w-full h-full object-contain" />
+            </div>
+          ) : (
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-gradient-to-br from-cyan-400 via-blue-500 to-violet-600 flex items-center justify-center shadow-[0_0_20px_rgba(34,211,238,0.45)] shrink-0">
+              <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+            </div>
+          )}
           {!collapsed && (
             <div className="min-w-0">
-              <p className={`text-xs font-extrabold tracking-tight truncate ${theme === 'light' ? 'text-slate-900' : 'text-white'}`}>
+              <p className={`text-[11.5px] sm:text-xs font-extrabold tracking-tight truncate ${theme === 'light' ? 'text-slate-900' : 'text-white'}`}>
                 {currentSchool?.name || session.schoolName}
               </p>
-              <p className={`text-[10px] font-semibold truncate ${theme === 'light' ? 'text-sky-700' : 'text-cyan-300'}`}>
+              <p className={`text-[9.5px] sm:text-[10px] font-semibold truncate ${theme === 'light' ? 'text-sky-700' : 'text-cyan-300'}`}>
                 {session.roleName} · {session.schoolCode}
               </p>
             </div>
@@ -1086,17 +1282,16 @@ function SchoolAdminPortalInner({
       </div>
 
       {/* Collapsible Categorized Drawer Navigation (Student & Staff Open by Default) */}
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-2.5">
-        {/* Pinned Executive Dashboard */}
+      <nav className="flex-1 overflow-y-auto px-2 py-2 sm:px-2.5 sm:py-3 space-y-1.5 sm:space-y-2.5">
+        {/* Pinned Dashboard */}
         <button
           type="button"
-          title={collapsed ? 'Executive Dashboard' : undefined}
+          title={collapsed ? 'Dashboard' : undefined}
           onClick={() => {
-            setActiveNavKey('overview');
-            setActiveTab('overview');
+            navigateToTab('overview', 'overview');
             setDrawerOpen(false);
           }}
-          className={`w-full flex items-center ${collapsed ? 'justify-center px-2' : 'gap-2.5 px-3'} py-2.5 rounded-xl text-xs font-bold transition min-h-[40px] cursor-pointer ${
+          className={`w-full flex items-center ${collapsed ? 'justify-center px-2' : 'gap-2 sm:gap-2.5 px-2.5 sm:px-3'} py-1.5 sm:py-2.5 rounded-xl text-[11.5px] sm:text-xs font-bold transition min-h-[34px] sm:min-h-[40px] cursor-pointer ${
             activeTab === 'overview'
               ? 'bg-gradient-to-r from-[#0ea5e9] via-[#2563eb] to-[#4f46e5] text-white shadow-[0_6px_18px_rgba(37,99,235,0.3)]'
               : theme === 'light'
@@ -1104,8 +1299,8 @@ function SchoolAdminPortalInner({
                 : 'bg-[#091838]/80 border border-[#1f3e73] text-slate-200 hover:bg-[#102652]'
           }`}
         >
-          <Home className={`w-4 h-4 shrink-0 ${activeTab === 'overview' ? 'text-white' : theme === 'light' ? 'text-sky-600' : 'text-cyan-400'}`} />
-          {!collapsed && <span className="truncate">Executive Dashboard</span>}
+          <Home className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${activeTab === 'overview' ? 'text-white' : theme === 'light' ? 'text-sky-600' : 'text-cyan-400'}`} />
+          {!collapsed && <span className="truncate">Dashboard</span>}
         </button>
 
         {collapsed ? (
@@ -1146,60 +1341,71 @@ function SchoolAdminPortalInner({
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => toggleSectionOpen(sec.id)}
-                  className="w-full px-3 py-2.5 flex items-start justify-between gap-2 text-left cursor-pointer"
+                  className="w-full px-2.5 py-2 sm:px-3 sm:py-2.5 flex items-start justify-between gap-2 text-left cursor-pointer"
                 >
                   <div className="flex items-start gap-2 min-w-0">
-                    <SecIcon className={`w-4 h-4 shrink-0 mt-0.5 ${theme === 'light' ? toneCfg.iconLight : toneCfg.iconDark}`} />
+                    <SecIcon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 mt-0.5 ${theme === 'light' ? toneCfg.iconLight : toneCfg.iconDark}`} />
                     <div className="min-w-0">
-                      <p className={`text-xs font-bold leading-snug ${theme === 'light' ? 'text-slate-900' : 'text-white'}`}>
+                      <p className={`text-[11.5px] sm:text-xs font-bold leading-snug ${theme === 'light' ? 'text-slate-900' : 'text-white'}`}>
                         {sec.title}
                       </p>
-                      <p className={`text-[10.5px] leading-tight mt-0.5 ${theme === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
+                      <p className={`text-[9.5px] sm:text-[10.5px] leading-tight mt-0.5 ${theme === 'light' ? 'text-slate-500' : 'text-slate-400'}`}>
                         {sec.subtitle}
                       </p>
                     </div>
                   </div>
                   {isOpen ? (
-                    <ChevronDown className={`w-4 h-4 shrink-0 mt-0.5 ${theme === 'light' ? 'text-slate-500' : 'text-slate-400'}`} />
+                    <ChevronDown className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 mt-0.5 ${theme === 'light' ? 'text-slate-500' : 'text-slate-400'}`} />
                   ) : (
                     <ChevronRight className={`w-4 h-4 shrink-0 mt-0.5 ${theme === 'light' ? 'text-slate-500' : 'text-slate-400'}`} />
                   )}
                 </button>
 
-                {isOpen && (
-                  <div className="px-2 pb-2.5 pt-0.5 space-y-0.5">
-                    {sec.items.map((item) => {
-                      const ItemIcon = item.icon;
-                      const isItemActive =
-                        activeTab !== 'overview' &&
-                        (activeNavKey === item.key ||
-                          (!sec.items.some((s) => s.key === activeNavKey) &&
-                            visibleDrawerSections.every((other) => !other.items.some((s) => s.key === activeNavKey)) &&
-                            activeTab === item.targetTab));
-                      return (
-                        <button
-                          key={item.key}
-                          type="button"
-                          onClick={() => handleSelectDrawerItem(item)}
-                          className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium transition text-left min-h-[36px] cursor-pointer ${
-                            isItemActive
-                              ? 'bg-gradient-to-r from-[#0ea5e9] via-[#2563eb] to-[#4f46e5] text-white font-semibold shadow-[0_4px_14px_rgba(37,99,235,0.28)]'
-                              : theme === 'light'
-                                ? 'text-slate-700 hover:bg-white/90 hover:text-slate-950'
-                                : 'text-slate-300 hover:bg-[#102652]/85 hover:text-white'
-                          }`}
-                        >
-                          <ItemIcon
-                            className={`w-3.5 h-3.5 shrink-0 ${
-                              isItemActive ? 'text-white' : theme === 'light' ? 'text-slate-500' : 'text-slate-400'
-                            }`}
-                          />
-                          <span className="truncate">{item.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      key={`${sec.id}-items`}
+                      initial={prefersReduced ? false : { opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={prefersReduced ? undefined : { opacity: 0, height: 0 }}
+                      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="px-1.5 pb-1.5 sm:px-2 sm:pb-2.5 pt-0.5 space-y-0.5">
+                        {sec.items.map((item) => {
+                          const ItemIcon = item.icon;
+                          const isItemActive =
+                            activeTab !== 'overview' &&
+                            (activeNavKey === item.key ||
+                              (!sec.items.some((s) => s.key === activeNavKey) &&
+                                visibleDrawerSections.every((other) => !other.items.some((s) => s.key === activeNavKey)) &&
+                                activeTab === item.targetTab));
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => handleSelectDrawerItem(item)}
+                              className={`w-full flex items-center gap-2 sm:gap-2.5 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-medium transition-all duration-150 text-left min-h-[32px] sm:min-h-[38px] cursor-pointer ${
+                                isItemActive
+                                  ? 'bg-gradient-to-r from-[#0ea5e9] via-[#2563eb] to-[#4f46e5] text-white font-semibold shadow-[0_4px_14px_rgba(37,99,235,0.28)]'
+                                  : theme === 'light'
+                                    ? 'text-slate-700 hover:bg-white/90 hover:text-slate-950'
+                                    : 'text-slate-300 hover:bg-[#102652]/85 hover:text-white'
+                              }`}
+                            >
+                              <ItemIcon
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  isItemActive ? 'text-white' : theme === 'light' ? 'text-slate-500' : 'text-slate-400'
+                                }`}
+                              />
+                              <span className="truncate">{item.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             );
           })
@@ -1207,58 +1413,74 @@ function SchoolAdminPortalInner({
       </nav>
 
       {/* Footer Info */}
-      <div className={`p-2.5 border-t ${theme === 'light' ? 'border-slate-200' : 'border-[#1c3869]'} space-y-2`}>
+      <div className={`p-2 sm:p-2.5 border-t ${theme === 'light' ? 'border-slate-200' : 'border-[#1c3869]'} space-y-1.5 sm:space-y-2`}>
         {currentSchool && !collapsed && (
-          <div className="rounded-xl bg-[#091838]/90 border border-[#22457a] p-2.5 text-[11px] flex items-center justify-between gap-2">
+          <div className="rounded-xl bg-[#091838]/90 border border-[#22457a] p-2 sm:p-2.5 text-[10.5px] sm:text-[11px] flex items-center justify-between gap-2">
             <div>
               <p className="text-slate-400">Plan: <b className="text-cyan-300">{currentSchool.planName || 'Pro'}</b></p>
-              <p className="text-[10px] text-slate-400">{currentSchool.billingCycle || 'Monthly'}</p>
+              <p className="text-[9.5px] sm:text-[10px] text-slate-400">{currentSchool.billingCycle || 'Monthly'}</p>
             </div>
             <button
               type="button"
-              onClick={() => setPaymentModalOpen(true)}
-              className="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 font-semibold hover:bg-cyan-500/25"
+              onClick={() => {
+                setPaymentModalOpen(true);
+                setDrawerOpen(false);
+              }}
+              className="px-2 py-1 sm:px-2.5 rounded-lg bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 font-semibold hover:bg-cyan-500/25 shrink-0"
             >
-              Pay UTR
+              Pay Plan
             </button>
           </div>
         )}
         <div className={`flex items-center gap-1.5 ${collapsed ? 'flex-col' : ''}`}>
           <button
             type="button"
-            onClick={() => setSupportOpen(true)}
-            className="p-2 rounded-xl border border-[#264b80] bg-[#0a1b3f] text-cyan-200 text-xs font-semibold hover:border-cyan-400/50"
-            title="Platform Support Tickets"
-            aria-label="Platform Support Tickets"
+            onClick={() => {
+              setSettingsInitialTab('info');
+              setSettingsOpen(true);
+              setDrawerOpen(false);
+            }}
+            className={`${collapsed ? 'p-2' : 'flex-1 px-2.5 py-1.5 sm:px-3 sm:py-2 justify-center'} min-h-[34px] sm:min-h-[38px] inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border text-[11px] sm:text-xs font-semibold transition cursor-pointer ${
+              theme === 'light'
+                ? 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'
+                : 'border-cyan-500/35 bg-[#0a1d42] text-cyan-200 hover:border-cyan-400/70 hover:bg-[#10295c]'
+            }`}
+            title="School Settings & Document Formats"
+            aria-label="School Settings"
           >
-            <HelpCircle className="w-3.5 h-3.5" />
+            <Settings className="w-4 h-4 shrink-0" />
+            {!collapsed && <span className="truncate">Settings</span>}
           </button>
           <button
             type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="p-2 rounded-xl border border-[#264b80] bg-[#0a1b3f] text-slate-200 text-xs font-semibold hover:border-cyan-400/50"
-            title="School Profile Settings"
-            aria-label="School Profile Settings"
+            onClick={() => {
+              setSupportOpen(true);
+              setDrawerOpen(false);
+            }}
+            className="p-2 min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-[#264b80] bg-[#0a1b3f] text-cyan-200 text-xs font-semibold hover:border-cyan-400/50 cursor-pointer"
+            title="Help & Support"
+            aria-label="Help & Support"
           >
-            <Settings2 className="w-3.5 h-3.5" />
+            <HelpCircle className="w-4 h-4" />
           </button>
           {!collapsed && onSwitchPortal && (
             <button
               type="button"
               onClick={onSwitchPortal}
-              className="flex-1 erp-btn-secondary !py-2 text-xs"
+              className="erp-btn-secondary !py-2 !px-2.5 text-xs min-h-[38px]"
+              title="Switch to Super Admin"
             >
-              <ArrowLeftRight className="w-3.5 h-3.5" /> Super Admin
+              <ArrowLeftRight className="w-3.5 h-3.5" />
             </button>
           )}
           <button
             type="button"
             onClick={onLogout}
-            className="p-2 rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-200 text-xs font-semibold hover:bg-rose-500/25"
+            className="p-2 min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-200 text-xs font-semibold hover:bg-rose-500/25 cursor-pointer"
             aria-label="Sign out"
             title="Sign out"
           >
-            <LogOut className="w-3.5 h-3.5" />
+            <LogOut className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -1268,7 +1490,7 @@ function SchoolAdminPortalInner({
   const activeNavMeta = visibleNav.find((n) => n.id === activeTab);
 
   return (
-    <div className={`min-h-screen flex bg-[radial-gradient(ellipse_at_top,#102a63_0%,#061029_45%,#040917_90%)] text-slate-100 ${theme === 'light' ? 'erp-theme-scope' : ''}`}>
+    <div className={`min-h-screen flex max-w-full overflow-x-clip bg-[radial-gradient(ellipse_at_top,#102a63_0%,#061029_45%,#040917_90%)] text-slate-100 ${theme === 'light' ? 'erp-theme-scope' : ''}`}>
       {/* Desktop Collapsible Sidebar */}
       <aside
         className={`hidden lg:flex shrink-0 flex-col border-r border-[#1a3464] bg-[#06112b]/90 backdrop-blur-xl sticky top-0 h-screen transition-[width] duration-200 ${
@@ -1279,25 +1501,25 @@ function SchoolAdminPortalInner({
       </aside>
 
       {/* Mobile Collapsible Drawer */}
-      <SideDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title="School Admin Navigation" widthClass="w-80 max-w-[88vw]">
+      <SideDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} title="School Admin Navigation" widthClass="w-[264px] max-w-[82vw] sm:w-80">
         {renderSidebarContent(false)}
       </SideDrawer>
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Topbar */}
-        <header className="sticky top-0 z-30 border-b border-[#1c396b] bg-[#071432]/85 backdrop-blur-xl px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 sm:flex-initial">
+        <header className="sticky top-0 z-30 border-b border-[#1c396b] bg-[#071432]/85 backdrop-blur-xl px-2.5 sm:px-6 py-2 sm:py-3 flex flex-wrap items-center justify-between gap-1.5 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 sm:flex-initial">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              className="lg:hidden shrink-0 p-2 rounded-xl border border-[#264b80] bg-[#0a1a3d] text-slate-200 min-h-[40px] min-w-[40px] flex items-center justify-center"
+              className="lg:hidden shrink-0 p-1.5 sm:p-2 rounded-xl border border-[#264b80] bg-[#0a1a3d] text-slate-200 min-h-[34px] min-w-[34px] sm:min-h-[40px] sm:min-w-[40px] flex items-center justify-center"
               aria-label="Open menu"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
 
-            <h1 className="sm:hidden text-sm font-bold text-white truncate">
+            <h1 className="sm:hidden text-[13px] font-bold text-white truncate">
               {currentHub?.label || activeNavMeta?.label || 'Overview'}
             </h1>
 
@@ -1373,10 +1595,10 @@ function SchoolAdminPortalInner({
               <button
                 type="button"
                 onClick={() => setQuickOpen((o) => !o)}
-                className="erp-btn-primary !px-3 !py-2 text-xs"
+                className="erp-btn-primary !px-2 !py-1.5 sm:!px-3 sm:!py-2 text-xs"
                 aria-expanded={quickOpen}
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 <span className="hidden sm:inline">Quick</span>
               </button>
               <AnimatePresence>
@@ -1389,11 +1611,12 @@ function SchoolAdminPortalInner({
                     className="absolute right-0 mt-2 w-56 rounded-2xl border border-[#2b5896] bg-[#081635] shadow-[0_24px_64px_rgba(2,6,20,0.78)] backdrop-blur-xl z-50 p-1.5 space-y-0.5 text-xs"
                   >
                     {[
-                      { label: 'Add / Enroll Student', tab: 'students', icon: Users },
-                      { label: 'Add Staff / Employee', tab: 'staff', icon: UserPlus, openAddStaff: true },
-                      { label: 'Collect Student Fee', tab: 'fees', icon: Receipt },
-                      { label: 'Departments & Budgets', tab: 'departments', icon: Building2 },
-                      { label: 'Fund & Expense Approvals', tab: 'expenses', icon: Wallet },
+                      { label: 'Add Student', tab: 'students', icon: Users },
+                      { label: 'Add Staff / Teacher', tab: 'staff', icon: UserPlus, openAddStaff: true },
+                      { label: 'Collect Fees', tab: 'fees', icon: Receipt },
+                      { label: 'Bus & Drivers', tab: 'dept_transport', icon: Bus },
+                      { label: 'Staff Attendance', tab: 'employee_attendance', icon: UserCheck },
+                      { label: 'Funds & Expenses', tab: 'expenses', icon: Wallet },
                     ]
                       .filter((act) => visibleNav.some((n) => n.id === act.tab))
                       .map((act) => {
@@ -1406,7 +1629,7 @@ function SchoolAdminPortalInner({
                             if (act.openAddStaff) {
                               setStaffDirectoryScope('all');
                               setOpenAddStaffTrigger(true);
-                              navigateToTab('staff', 'staff_add');
+                              navigateToTab('staff', 'staff_dashboard');
                             } else {
                               navigateToTab(act.tab);
                             }
@@ -1438,11 +1661,11 @@ function SchoolAdminPortalInner({
             <button
               type="button"
               onClick={loadDashboardAndAlerts}
-              className="p-2.5 rounded-xl border border-[#264b80] bg-[#0a1b3f] text-slate-300 hover:text-cyan-300"
+              className="p-1.5 sm:p-2.5 rounded-xl border border-[#264b80] bg-[#0a1b3f] text-slate-300 hover:text-cyan-300"
               title="Refresh data"
               aria-label="Refresh school data"
             >
-              <RefreshCw className={`w-4 h-4 ${loadingDashboard ? 'animate-spin text-cyan-400' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${loadingDashboard ? 'animate-spin text-cyan-400' : ''}`} />
             </button>
 
             <NotificationDropdown
@@ -1462,7 +1685,10 @@ function SchoolAdminPortalInner({
               roleLabel={session.roleName}
               theme={theme}
               onToggleTheme={toggleTheme}
-              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSettings={() => {
+                setSettingsInitialTab('info');
+                setSettingsOpen(true);
+              }}
               onSwitchPortal={onSwitchPortal}
               onLogout={onLogout}
               extraItems={[
@@ -1474,48 +1700,48 @@ function SchoolAdminPortalInner({
         </header>
 
         {/* Main Workspace Body */}
-        <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto space-y-5 overflow-x-hidden">
+        <main className="flex-1 p-2 sm:p-6 max-w-[1600px] w-full mx-auto space-y-2.5 sm:space-y-5 overflow-x-hidden min-w-0">
           {subState.isTrialing && (
-            <div className="rounded-xl border border-cyan-500/45 bg-cyan-950/55 px-4 py-3 text-xs text-cyan-100 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-cyan-300 shrink-0" />
-                <span>
-                  <b>TRIALING — {Math.max(0, subState.daysLeft ?? 0)} day(s) left:</b> Your {currentSchool?.planName || 'Pro'} trial expires{' '}
-                  {subState.endsAtIso ? new Date(subState.endsAtIso).toLocaleDateString('en-IN') : 'soon'}. Submit a UTR payment to convert to a paid plan seamlessly.
+            <div className="rounded-xl border border-cyan-500/45 bg-cyan-950/55 px-3.5 sm:px-4 py-3 text-xs text-cyan-100 flex flex-wrap items-center justify-between gap-3 min-w-0">
+              <div className="flex items-start gap-2 min-w-0 flex-1">
+                <AlertTriangle className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
+                <span className="break-words min-w-0">
+                  <b>TRIAL — {Math.max(0, subState.daysLeft ?? 0)} day(s) left:</b> Your {currentSchool?.planName || 'Pro'} trial expires{' '}
+                  {subState.endsAtIso ? new Date(subState.endsAtIso).toLocaleDateString('en-IN') : 'soon'}. Pay now to keep using all features.
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setPaymentModalOpen(true)}
-                className="px-3 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/45 text-cyan-100 font-semibold hover:bg-cyan-500/30"
+                className="px-3 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/45 text-cyan-100 font-semibold hover:bg-cyan-500/30 shrink-0"
               >
-                Pay UTR
+                Pay Plan
               </button>
             </div>
           )}
 
           {currentSchool && (currentSchool.subscriptionStatus === 'EXPIRED' || currentSchool.subscriptionStatus === 'SUSPENDED' || subState.isExpired || subState.isSuspended) && (
-            <div className="rounded-xl border border-amber-500/45 bg-amber-950/60 px-4 py-3 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>
-                  <b>Subscription {subState.isSuspended ? 'SUSPENDED' : 'EXPIRED'}:</b> Submit your renewal UTR or contact Platform Support to keep uninterrupted service.
+            <div className="rounded-xl border border-amber-500/45 bg-amber-950/60 px-3.5 sm:px-4 py-3 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-3 min-w-0">
+              <div className="flex items-start gap-2 min-w-0 flex-1">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <span className="break-words min-w-0">
+                  <b>Subscription {subState.isSuspended ? 'SUSPENDED' : 'EXPIRED'}:</b> Submit your renewal payment or contact Support to continue.
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setPaymentModalOpen(true)}
-                className="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/45 text-amber-100 font-semibold hover:bg-amber-500/30"
+                className="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/45 text-amber-100 font-semibold hover:bg-amber-500/30 shrink-0"
               >
-                Renew via UTR
+                Renew Plan
               </button>
             </div>
           )}
 
-          {relevantAnnouncements.slice(0, 2).map((ann) => (
+          {activeTab === 'overview' && relevantAnnouncements.slice(0, 2).map((ann) => (
             <div
               key={ann.id}
-              className={`rounded-xl border px-4 py-3 text-xs flex items-start gap-2.5 ${
+              className={`rounded-xl border px-3.5 sm:px-4 py-3 text-xs flex items-start gap-2.5 min-w-0 ${
                 ann.severity === 'CRITICAL'
                   ? 'border-rose-500/45 bg-rose-950/60 text-rose-100'
                   : ann.severity === 'WARNING'
@@ -1524,9 +1750,9 @@ function SchoolAdminPortalInner({
               }`}
             >
               <Megaphone className="w-4 h-4 shrink-0 mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="font-bold">{ann.title}</p>
-                <p className="opacity-90">{ann.body}</p>
+              <div className="space-y-0.5 min-w-0 flex-1 break-words">
+                <p className="font-bold break-words">{ann.title}</p>
+                <p className="opacity-90 break-words">{ann.body}</p>
               </div>
             </div>
           ))}
@@ -1576,7 +1802,7 @@ function SchoolAdminPortalInner({
                   onClick={() => setPaymentModalOpen(true)}
                   className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-xs font-bold"
                 >
-                  Renew via UTR
+                  Renew Plan
                 </button>
                 <button
                   type="button"
@@ -1613,6 +1839,67 @@ function SchoolAdminPortalInner({
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               className="space-y-4"
             >
+              {(() => {
+                if (activeTab === 'overview') return null;
+                const hubId = currentHub?.id;
+                if (hubId !== 'students_hub' && hubId !== 'hr_hub') return null;
+                const byId = new Map(visibleNav.map((n) => [n.id, n]));
+                let section: 'students' | 'staff' = 'students';
+                let tabs: SegmentedTabItem[] = [];
+                if (hubId === 'students_hub') {
+                  section = 'students';
+                  tabs = [
+                    byId.has('students') ? { id: 'students', label: 'All Students', icon: Users, count: summary?.studentsCount } : null,
+                    byId.has('admissions') ? { id: 'admissions', label: 'Admissions', icon: UserPlus } : null,
+                    byId.has('student_promotion') ? { id: 'student_promotion', label: 'Promotion', icon: Layers } : null,
+                    byId.has('transfer_certificate') ? { id: 'transfer_certificate', label: 'TC', icon: FileText } : null,
+                    byId.has('fees') ? { id: 'fees', label: 'Student Fees', icon: IndianRupee } : null,
+                  ].filter(Boolean) as SegmentedTabItem[];
+                } else {
+                  section = 'staff';
+                  tabs = [
+                    byId.has('staff') ? { id: 'staff', label: 'All Staff', icon: Users, count: summary?.staffCount } : null,
+                    byId.has('teachers') ? { id: 'teachers', label: 'Teachers', icon: GraduationCap, count: summary?.teachersCount } : null,
+                    byId.has('employee_attendance') ? { id: 'employee_attendance', label: 'Staff Attendance', icon: UserCheck } : null,
+                    byId.has('monthly_attendance_summary') ? { id: 'monthly_attendance_summary', label: 'Monthly Summary', icon: ClipboardList } : null,
+                    activeTab === 'monthly_attendance_detail' && byId.has('monthly_attendance_detail')
+                      ? { id: 'monthly_attendance_detail', label: 'Staff Detail', icon: CalendarDays }
+                      : null,
+                    byId.has('attendance_calendar') ? { id: 'attendance_calendar', label: 'Holidays & Shifts', icon: CalendarDays } : null,
+                    byId.has('leave_hr')
+                      ? {
+                          id: 'leave_hr',
+                          label: 'Leaves',
+                          icon: Layers,
+                          count: (summary?.pendingLeavesCount || 0) + (summary?.pendingOvertimeCount || 0) || undefined,
+                        }
+                      : null,
+                    byId.has('payroll') ? { id: 'payroll', label: 'Salary', icon: Wallet } : null,
+                    byId.has('departments') ? { id: 'departments', label: 'Departments', icon: Building2 } : null,
+                    byId.has('org_chain') ? { id: 'org_chain', label: 'Hierarchy', icon: Network } : null,
+                    byId.has('roles') ? { id: 'roles', label: 'Roles', icon: Shield } : null,
+                  ].filter(Boolean) as SegmentedTabItem[];
+                }
+                if (tabs.length === 0) return null;
+                return (
+                  <SectionDashboardHeader
+                    section={section}
+                    summary={summary}
+                    tabs={tabs}
+                    activeTabId={activeTab}
+                    onSelectTab={(id) => navigateToTab(id)}
+                    isLandingTab={activeTab === 'students' || activeTab === 'staff' || activeTab === 'fees'}
+                  />
+                );
+              })()}
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={`${activeTab}:${activeTab === 'students' ? studentStatusFilter : ''}:${activeTab === 'staff' ? staffDirectoryScope : ''}`}
+                  initial={prefersReduced ? false : { opacity: 0, y: 5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReduced ? undefined : { opacity: 0, y: -4 }}
+                  transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+                >
               {activeTab === 'overview' && (
                 loadingDashboard && !summary ? (
                   <SkeletonLoader variant="dashboard" />
@@ -1632,7 +1919,11 @@ function SchoolAdminPortalInner({
                     onQuickAddStaff={() => {
                       setStaffDirectoryScope('all');
                       setOpenAddStaffTrigger(true);
-                      navigateToTab('staff', 'staff_add');
+                      navigateToTab('staff', 'staff_dashboard');
+                    }}
+                    onOpenSettings={(tab) => {
+                      setSettingsInitialTab(tab || 'info');
+                      setSettingsOpen(true);
                     }}
                   />
                 )
@@ -1657,7 +1948,7 @@ function SchoolAdminPortalInner({
                   session={session}
                   authUser={authUser}
                   notify={notify}
-                  onBackToStudents={() => navigateToTab('students', 'students')}
+                  onBackToStudents={() => navigateToTab('students', 'student_dashboard')}
                 />
               )}
               {activeTab === 'transfer_certificate' && visibleNav.some((n) => n.id === 'transfer_certificate') && (
@@ -1668,14 +1959,11 @@ function SchoolAdminPortalInner({
                   notify={notify}
                   preselectedStudent={tcPreselectedStudent}
                   onClearPreselectedStudent={() => setTcPreselectedStudent(null)}
-                  onBackToStudents={() => navigateToTab('students', 'students')}
+                  onBackToStudents={() => navigateToTab('students', 'student_dashboard')}
                 />
               )}
               {activeTab === 'admissions' && visibleNav.some((n) => n.id === 'admissions') && (
                 <AdmissionsView session={session} authUser={authUser} notify={notify} />
-              )}
-              {activeTab === 'attendance' && visibleNav.some((n) => n.id === 'attendance') && (
-                <AttendanceView session={session} authUser={authUser} notify={notify} studentAttendanceOnly />
               )}
               {activeTab === 'attendance_calendar' && visibleNav.some((n) => n.id === 'attendance_calendar') && (
                 <AttendanceCalendarPage
@@ -1770,7 +2058,7 @@ function SchoolAdminPortalInner({
                   session={session}
                   authUser={authUser}
                   notify={notify}
-                  title={activeNavKey === 'student_fees' ? 'Student Fee Demands & Collection' : undefined}
+                  title={activeNavKey === 'student_fees' ? 'Student Fees' : undefined}
                 />
               )}
               {activeTab === 'payroll' && visibleNav.some((n) => n.id === 'payroll') && (
@@ -1779,26 +2067,35 @@ function SchoolAdminPortalInner({
               {activeTab === 'expenses' && visibleNav.some((n) => n.id === 'expenses') && (
                 <ExpensesFundsView session={session} authUser={authUser} notify={notify} />
               )}
-              {activeTab === 'reconciliation' && visibleNav.some((n) => n.id === 'reconciliation') && (
-                <ReconciliationView session={session} authUser={authUser} notify={notify} />
-              )}
               {activeTab === 'excel_import' && visibleNav.some((n) => n.id === 'excel_import') && (
                 <ExcelImportView session={session} authUser={authUser} notify={notify} />
               )}
               {activeTab === 'dept_transport' && visibleNav.some((n) => n.id === 'dept_transport') && (
-                <ExecutiveDeptSummariesView session={session} authUser={authUser} mode="transport" notify={notify} onNavigate={(t) => navigateToTab(t)} />
+                <TransportView session={session} authUser={authUser} notify={notify} onNavigate={(t) => navigateToTab(t)} />
               )}
               {activeTab === 'dept_hostel' && visibleNav.some((n) => n.id === 'dept_hostel') && (
-                <ExecutiveDeptSummariesView session={session} authUser={authUser} mode="hostel" notify={notify} onNavigate={(t) => navigateToTab(t)} />
-              )}
-              {activeTab === 'syllabus_exams' && visibleNav.some((n) => n.id === 'syllabus_exams') && (
-                <SyllabusAndExamsView session={session} authUser={authUser} notify={notify} />
+                <div className="space-y-4">
+                  <SegmentedTabBar
+                    ariaLabel="Hostel and mess"
+                    activeId={hostelSectionTab}
+                    onChange={(id) => setHostelSectionTab(id as 'hostel' | 'mess')}
+                    tabs={[
+                      { id: 'hostel', label: 'Hostel', icon: BedDouble },
+                      { id: 'mess', label: 'Mess & Kitchen', icon: Utensils, hidden: !isModuleEnabled('mess') && !isModuleEnabled('hostel') },
+                    ]}
+                  />
+                  {hostelSectionTab === 'hostel' ? (
+                    <HostelView session={session} authUser={authUser} notify={notify} />
+                  ) : (
+                    <MessView session={session} authUser={authUser} notify={notify} onNavigate={(t) => navigateToTab(t)} />
+                  )}
+                </div>
               )}
               {activeTab === 'dept_academics' && visibleNav.some((n) => n.id === 'dept_academics') && (
                 <ExecutiveDeptSummariesView session={session} authUser={authUser} mode="academics" notify={notify} onNavigate={(t) => navigateToTab(t)} />
               )}
               {activeTab === 'dept_inventory' && visibleNav.some((n) => n.id === 'dept_inventory') && (
-                <ExecutiveDeptSummariesView session={session} authUser={authUser} mode="inventory" notify={notify} onNavigate={(t) => navigateToTab(t)} />
+                <InventoryVendorsView session={session} authUser={authUser} notify={notify} />
               )}
               {activeTab === 'custom_fields' && visibleNav.some((n) => n.id === 'custom_fields') && (
                 <CustomFieldsView session={session} authUser={authUser} notify={notify} />
@@ -1823,6 +2120,8 @@ function SchoolAdminPortalInner({
                   title={reportEntityFilter === 'student' ? 'Student Reports & Audit' : undefined}
                 />
               )}
+                </motion.div>
+              </AnimatePresence>
             </motion.div>
           </AnimatePresence>
           )}
@@ -1914,49 +2213,107 @@ function SchoolAdminPortalInner({
         </div>
       </Modal>
 
-      {/* Subscription Payment Modal */}
+      {/* Subscription Payment Modal — Strictly Super Admin Plans (Read-Only, Unselected by Default) */}
       <Modal
         open={paymentModalOpen}
-        title="Submit School Subscription Payment"
-        subtitle="Verified by Super Admin"
+        title="Pay Subscription Plan"
+        subtitle="Select a plan published by Super Admin & submit payment reference"
         onClose={() => setPaymentModalOpen(false)}
         maxWidth="max-w-lg"
       >
         <form onSubmit={handleSubmitSubscriptionPayment} className="space-y-3">
+          {loadingPlans ? (
+            <p className="text-xs text-cyan-300">Loading plans from Super Admin…</p>
+          ) : availablePlans.length === 0 ? (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-950/35 p-3 text-xs text-amber-200">
+              No active plans have been published by Super Admin yet. Please contact support.
+            </div>
+          ) : null}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="text-xs text-slate-300 space-y-1">
-              <span>Plan</span>
-              <input className="erp-input" value={subPayForm.planName} onChange={(e) => setSubPayForm({ ...subPayForm, planName: e.target.value })} />
+              <span>Plan *</span>
+              <select
+                required
+                className="erp-input"
+                value={subPayForm.planName}
+                onChange={(e) => {
+                  const nextPlan = e.target.value;
+                  const matchingCycles = availablePlans.filter((p) => p.name === nextPlan);
+                  const stillValidCycle = matchingCycles.find((p) => p.billingCycle === subPayForm.billingCycle);
+                  const nextCycle = stillValidCycle ? stillValidCycle.billingCycle : '';
+                  const matchedPlan = matchingCycles.find((p) => p.billingCycle === nextCycle);
+                  const netPrice = matchedPlan
+                    ? Math.round(Number(matchedPlan.price || 0) * (1 - Number(matchedPlan.discountPercent || 0) / 100))
+                    : '';
+                  setSubPayForm({
+                    ...subPayForm,
+                    planName: nextPlan,
+                    billingCycle: nextCycle,
+                    amount: netPrice !== '' ? String(netPrice) : '',
+                  });
+                }}
+              >
+                <option value="">-- Select Plan --</option>
+                {superAdminPlanNames.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
             </label>
-            <div className="text-xs text-slate-300 space-y-1">
-              <span>Billing Cycle</span>
-              <CreatableSelect
-                storageKey="billing_cycle"
-                schoolId={session.schoolId}
-                value={subPayForm.billingCycle}
-                onChange={(val) => setSubPayForm({ ...subPayForm, billingCycle: val || 'Monthly' })}
-                options={['Monthly', 'Quarterly', 'Yearly']}
-              />
-            </div>
             <label className="text-xs text-slate-300 space-y-1">
-              <span>Amount (INR) *</span>
-              <input required type="number" className="erp-input" value={subPayForm.amount} onChange={(e) => setSubPayForm({ ...subPayForm, amount: e.target.value })} />
+              <span>Billing Cycle *</span>
+              <select
+                required
+                className="erp-input"
+                value={subPayForm.billingCycle}
+                onChange={(e) => {
+                  const nextCycle = e.target.value;
+                  const matched = availablePlans.find(
+                    (p) => (!subPayForm.planName || p.name === subPayForm.planName) && p.billingCycle === nextCycle,
+                  );
+                  const netPrice = matched
+                    ? Math.round(Number(matched.price || 0) * (1 - Number(matched.discountPercent || 0) / 100))
+                    : '';
+                  setSubPayForm({
+                    ...subPayForm,
+                    planName: subPayForm.planName || matched?.name || '',
+                    billingCycle: nextCycle,
+                    amount: netPrice !== '' ? String(netPrice) : '',
+                  });
+                }}
+              >
+                <option value="">-- Select Billing Cycle --</option>
+                {superAdminBillingCycles.map((cycle) => (
+                  <option key={cycle} value={cycle}>
+                    {cycle}
+                  </option>
+                ))}
+              </select>
             </label>
-            <div className="text-xs text-slate-300 space-y-1">
-              <span>Payment Mode</span>
-              <CreatableSelect
-                storageKey="payment_mode"
-                schoolId={session.schoolId}
-                value={subPayForm.paymentMode}
-                onChange={(val) => setSubPayForm({ ...subPayForm, paymentMode: val || 'UPI' })}
-                options={[
-                  { value: 'UPI', label: 'UPI' },
-                  { value: 'NEFT', label: 'NEFT / RTGS' },
-                  { value: 'IMPS', label: 'IMPS' },
-                  { value: 'Bank Transfer', label: 'Bank Transfer' },
-                ]}
+            <label className="text-xs text-slate-300 space-y-1">
+              <span>Payable Amount (INR)</span>
+              <input
+                readOnly
+                type="text"
+                placeholder="Select plan & cycle"
+                className="erp-input opacity-90 cursor-not-allowed tabular-nums font-semibold"
+                value={subPayForm.amount ? `₹${Number(subPayForm.amount).toLocaleString('en-IN')}` : ''}
               />
-            </div>
+            </label>
+            <label className="text-xs text-slate-300 space-y-1">
+              <span>Payment Mode</span>
+              <select
+                className="erp-input"
+                value={subPayForm.paymentMode}
+                onChange={(e) => setSubPayForm({ ...subPayForm, paymentMode: e.target.value })}
+              >
+                <option value="UPI">UPI</option>
+                <option value="NEFT">NEFT / RTGS</option>
+                <option value="IMPS">IMPS</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+              </select>
+            </label>
           </div>
           <label className="block text-xs text-slate-300 space-y-1">
             <span>UTR / Transaction Reference *</span>
@@ -1968,95 +2325,32 @@ function SchoolAdminPortalInner({
           </label>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setPaymentModalOpen(false)} className="erp-btn-secondary">Cancel</button>
-            <button type="submit" className="erp-btn-primary">
-              <CreditCard className="w-4 h-4" /> Submit Payment Proof
+            <button
+              type="submit"
+              disabled={!subPayForm.planName || !subPayForm.billingCycle || !Number(subPayForm.amount)}
+              className="erp-btn-primary disabled:opacity-50"
+            >
+              <CreditCard className="w-4 h-4" /> Submit Payment
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* School Profile & Settings Modal */}
-      <Modal
+      {/* School Settings & Document Formats Modal */}
+      <SchoolSettingsModal
         open={settingsOpen}
-        title="School Profile & Institutional Settings"
-        subtitle={`${session.schoolCode} · Verified Tenant`}
         onClose={() => setSettingsOpen(false)}
-        maxWidth="max-w-xl"
-      >
-        <form onSubmit={handleSaveSchoolProfile} className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="text-xs text-slate-300 space-y-1 sm:col-span-2">
-              <span>School Name *</span>
-              <input required className="erp-input" value={schoolForm.name} onChange={(e) => setSchoolForm({ ...schoolForm, name: e.target.value })} />
-            </label>
-            <label className="text-xs text-slate-300 space-y-1">
-              <span>Principal Name</span>
-              <input className="erp-input" value={schoolForm.principalName} onChange={(e) => setSchoolForm({ ...schoolForm, principalName: e.target.value })} />
-            </label>
-            <div className="text-xs text-slate-300 space-y-1">
-              <span>Contact Phone</span>
-              <PhoneNumberInput
-                ariaLabel="School Contact Phone"
-                value={schoolForm.phone}
-                onChange={(val) => setSchoolForm({ ...schoolForm, phone: val })}
-              />
-            </div>
-            <label className="text-xs text-slate-300 space-y-1 sm:col-span-2">
-              <span>Official School Email</span>
-              <input type="email" className="erp-input" value={schoolForm.email} onChange={(e) => setSchoolForm({ ...schoolForm, email: e.target.value })} />
-            </label>
-            <label className="text-xs text-slate-300 space-y-1 sm:col-span-2">
-              <span>Street Address</span>
-              <input className="erp-input" value={schoolForm.address} onChange={(e) => setSchoolForm({ ...schoolForm, address: e.target.value })} />
-            </label>
-            <label className="text-xs text-slate-300 space-y-1">
-              <span>City</span>
-              <input className="erp-input" value={schoolForm.city} onChange={(e) => setSchoolForm({ ...schoolForm, city: e.target.value })} />
-            </label>
-            <label className="text-xs text-slate-300 space-y-1">
-              <span>State & PIN</span>
-              <div className="grid grid-cols-2 gap-2">
-                <input className="erp-input" placeholder="State" value={schoolForm.state} onChange={(e) => setSchoolForm({ ...schoolForm, state: e.target.value })} />
-                <input className="erp-input" placeholder="PIN" value={schoolForm.postalCode} onChange={(e) => setSchoolForm({ ...schoolForm, postalCode: e.target.value })} />
-              </div>
-            </label>
-          </div>
-
-          <div className="rounded-xl border border-[#244a82] bg-[#081530] p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <p className="text-xs font-bold uppercase tracking-wider text-cyan-400">
-                Enabled Modules &amp; Departments ({enabledModules.length} / {MODULE_CATALOG.length})
-              </p>
-              <span className="text-[11px] text-slate-400">
-                Managed Exclusively by Super Admin
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400">
-              Module and department availability is provisioned at the platform level. Contact Super Admin to activate or deactivate modules for this school.
-            </p>
-            <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto pr-1">
-              {MODULE_CATALOG.filter((m) => isModuleEnabled(m.key)).map((mod) => (
-                <span
-                  key={mod.key}
-                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-200"
-                >
-                  {mod.name}
-                </span>
-              ))}
-              {enabledModules.length === 0 && (
-                <span className="text-xs text-slate-400">No active modules assigned to this school yet.</span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setSettingsOpen(false)} className="erp-btn-secondary">Cancel</button>
-            <button type="submit" disabled={savingSettings} className="erp-btn-primary">
-              {savingSettings ? 'Saving…' : 'Save School Settings'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+        session={session}
+        authUser={authUser}
+        schoolForm={schoolForm}
+        setSchoolForm={setSchoolForm}
+        onSaveSchoolProfile={saveSchoolProfileData}
+        savingProfile={savingSettings}
+        enabledModules={enabledModules}
+        notify={notify}
+        initialTab={settingsInitialTab}
+        canEditProfile
+      />
 
       {/* Platform Support Tickets Modal */}
       <Modal

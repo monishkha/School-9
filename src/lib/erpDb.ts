@@ -1842,6 +1842,31 @@ export async function computeSchoolDashboard(
   const activeStudents = students.filter(
     (s) => s.status !== 'ARCHIVED' && s.status !== 'TRANSFERRED' && s.status !== 'ALUMNI',
   );
+  const studentStatusCounts = {
+    active: activeStudents.length,
+    alumni: students.filter((s) => s.status === 'ALUMNI').length,
+    transferred: students.filter((s) => s.status === 'TRANSFERRED').length,
+    archived: students.filter((s) => s.status === 'ARCHIVED').length,
+  };
+  const classNameById = new Map<string, string>();
+  for (const c of classes) {
+    const label = [c.payload?.name, c.payload?.section].filter(Boolean).join(' ').trim();
+    if (label) classNameById.set(c.id, label);
+  }
+  const classCountMap = new Map<string, number>();
+  for (const s of activeStudents) {
+    const rawName =
+      String(s.payload?.className || '').trim() ||
+      (s.payload?.classId ? classNameById.get(String(s.payload.classId)) : '') ||
+      'Unassigned';
+    const sec = String(s.payload?.section || '').trim();
+    const label = sec && !rawName.toLowerCase().includes(sec.toLowerCase()) ? `${rawName} ${sec}` : rawName;
+    classCountMap.set(label, (classCountMap.get(label) || 0) + 1);
+  }
+  const studentsByClass = Array.from(classCountMap.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([name, count]) => ({ name, count }));
   const activeStaff = staff.filter((s) => s.status === 'ACTIVE');
   const teachers = activeStaff.filter(
     (s) =>
@@ -1881,11 +1906,14 @@ export async function computeSchoolDashboard(
   const totalMoneyIn = incomeTotal > 0 ? Math.max(feesCollected, incomeTotal) : feesCollected;
   const totalMoneyOut = Math.max(ledgerExpenseTotal, payrollDisbursed + fundDisbursed + transportSpend + messSpend);
 
+  const pendingOvertimeCount = overtime.filter((o) => o.status === 'PENDING').length;
+  const pendingLeavesCount = leaves.filter((l) => l.status === 'PENDING').length;
+  const pendingRefundsCount = refunds.filter((r) => r.status === 'PENDING').length;
   const pendingApprovalCount =
     approvals.filter((a) => a.status === 'PENDING').length +
-    overtime.filter((o) => o.status === 'PENDING').length +
-    leaves.filter((l) => l.status === 'PENDING').length +
-    refunds.filter((r) => r.status === 'PENDING').length;
+    pendingOvertimeCount +
+    pendingLeavesCount +
+    pendingRefundsCount;
 
   const activeRawDepts = departments.filter((d) => d.status === 'ACTIVE');
   const activeDepartments = enabledModules
@@ -2008,6 +2036,11 @@ export async function computeSchoolDashboard(
       fundDisbursed,
     },
     pendingApprovals: pendingApprovalCount,
+    pendingLeavesCount,
+    pendingOvertimeCount,
+    pendingRefundsCount,
+    studentsByClass,
+    studentStatusCounts,
     staffByDepartment,
     cashflowSeries: Array.from(monthBuckets.values()),
     transport: {
@@ -2032,13 +2065,13 @@ export async function computeSchoolDashboard(
       overdue: overdueTasks,
       rate: tasks.length ? Math.round((doneTasks / tasks.length) * 100) : 0,
     },
-    recentDocuments: documents.slice(0, 5),
+    recentDocuments: documents.slice(0, 8),
     recentAudits: audits.slice(0, 8),
     pendingAlertItems: [
       ...overtime.filter((o) => o.status === 'PENDING').map((o) => ({ id: o.id, kind: 'Overtime', label: `${o.payload?.staffName || 'Staff'} · ${o.payload?.hours || 0}h`, createdAt: tsToIso(o.createdAt) })),
       ...leaves.filter((l) => l.status === 'PENDING').map((l) => ({ id: l.id, kind: 'Leave', label: `${l.payload?.staffName || 'Staff'} · ${l.payload?.fromDate}`, createdAt: tsToIso(l.createdAt) })),
       ...refunds.filter((r) => r.status === 'PENDING').map((r) => ({ id: r.id, kind: 'Fee Refund', label: `${r.payload?.studentName || 'Student'} · ₹${r.payload?.amount || 0}`, createdAt: tsToIso(r.createdAt) })),
-    ].slice(0, 6),
+    ].slice(0, 8),
   };
 }
 

@@ -49,6 +49,7 @@ import {
   generatePayslipPdf,
   parseSpreadsheetFile,
 } from '../../lib/exports';
+import { getCachedDocumentTemplates } from '../../lib/documentTemplates';
 import {
   AttachmentItem,
   EmployeeSalaryStructure,
@@ -73,6 +74,7 @@ import {
   resolveFeeAmountForType,
   splitClassAndSection,
 } from '../../lib/feeDemandHelper';
+import { formatClassSection, formatStudentIdentityLine, getFatherName } from '../../lib/studentDisplay';
 import {
   computeMonthlyPayslip,
   computeNetSalaryWithOverrides,
@@ -106,6 +108,7 @@ function FeeTypeDropdown({
 }) {
   const { theme } = usePlatformTheme();
   const storageKey = `educore_custom_fee_types_${schoolId}`;
+  const deletedStorageKey = `educore_deleted_fee_types_${schoolId}`;
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [newTypeName, setNewTypeName] = useState('');
@@ -118,17 +121,27 @@ function FeeTypeDropdown({
       return [];
     }
   });
+  const [deletedTypes, setDeletedTypes] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(deletedStorageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string' && x.trim()) : [];
+    } catch {
+      return [];
+    }
+  });
 
   const allTypes = useMemo(() => {
+    const deletedSet = new Set(deletedTypes.map((d) => d.trim().toLowerCase()));
     const merged = [...DEFAULT_FEE_TYPES, ...customTypes];
     const seen = new Set<string>();
     return merged.filter((item) => {
       const k = item.trim().toLowerCase();
-      if (!k || seen.has(k)) return false;
+      if (!k || seen.has(k) || deletedSet.has(k)) return false;
       seen.add(k);
       return true;
     });
-  }, [customTypes]);
+  }, [customTypes, deletedTypes]);
 
   const filteredTypes = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -145,10 +158,42 @@ function FeeTypeDropdown({
     }
   }
 
+  function persistDeleted(next: string[]) {
+    setDeletedTypes(next);
+    try {
+      localStorage.setItem(deletedStorageKey, JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  function handleDeleteType(ft: string) {
+    const lower = ft.trim().toLowerCase();
+    const isCustom = customTypes.some((c) => c.trim().toLowerCase() === lower);
+    if (isCustom) {
+      persistCustom(customTypes.filter((c) => c.trim().toLowerCase() !== lower));
+    }
+    const isDefault = DEFAULT_FEE_TYPES.some((d) => d.trim().toLowerCase() === lower);
+    if (isDefault && !deletedTypes.some((d) => d.trim().toLowerCase() === lower)) {
+      persistDeleted([...deletedTypes, ft]);
+    }
+    if (value.trim().toLowerCase() === lower) {
+      const nextRemaining = allTypes.filter((t) => t.trim().toLowerCase() !== lower);
+      onChange(nextRemaining[0] || '');
+    }
+  }
+
   function handleAddCustomType() {
     const clean = newTypeName.trim();
     if (!clean) return;
-    if (!allTypes.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+    const lower = clean.toLowerCase();
+    if (deletedTypes.some((d) => d.trim().toLowerCase() === lower)) {
+      persistDeleted(deletedTypes.filter((d) => d.trim().toLowerCase() !== lower));
+    }
+    if (
+      !DEFAULT_FEE_TYPES.some((d) => d.trim().toLowerCase() === lower) &&
+      !customTypes.some((c) => c.trim().toLowerCase() === lower)
+    ) {
       persistCustom([...customTypes, clean]);
     }
     onChange(clean);
@@ -171,7 +216,7 @@ function FeeTypeDropdown({
           theme === 'light' ? 'text-slate-900' : 'text-white'
         }`}
       >
-        <span className="truncate font-medium">{value || 'Tuition Fee'}</span>
+        <span className="truncate font-medium">{value || 'Select fee type'}</span>
         <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
@@ -197,7 +242,6 @@ function FeeTypeDropdown({
 
           <div className="max-h-44 overflow-y-auto space-y-0.5 pr-0.5">
             {filteredTypes.map((ft) => {
-              const isCustom = customTypes.some((c) => c.toLowerCase() === ft.toLowerCase());
               const isSelected = value.trim().toLowerCase() === ft.toLowerCase();
               return (
                 <div
@@ -222,19 +266,18 @@ function FeeTypeDropdown({
                   >
                     {ft}
                   </button>
-                  {isCustom && (
-                    <button
-                      type="button"
-                      title={`Remove custom type ${ft}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        persistCustom(customTypes.filter((c) => c.toLowerCase() !== ft.toLowerCase()));
-                      }}
-                      className="p-0.5 rounded text-rose-500 hover:bg-rose-500/10 cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    title={`Delete fee type ${ft}`}
+                    aria-label={`Delete ${ft}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteType(ft);
+                    }}
+                    className="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer transition shrink-0"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
                 </div>
               );
             })}
@@ -312,7 +355,7 @@ export function FeesView({
   const [defaulterClassFilter, setDefaulterClassFilter] = useState('');
   const emptyStructForm = {
     title: '',
-    category: 'Tuition Fee',
+    category: 'School Fee',
     classSelection: '',
     streamKey: '',
     admissionFee: '6000',
@@ -325,16 +368,16 @@ export function FeesView({
   };
   const [structForm, setStructForm] = useState(emptyStructForm);
 
-  // Manageable Tuition & Bulk Class/Section Demand State
+  // Manageable School Fee & Bulk Class/Section Demand State
   const currentMonthLabel = useMemo(
     () => new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }),
     [],
   );
   const [demandForm, setDemandForm] = useState({
-    feeType: 'Tuition Fee',
+    feeType: 'School Fee',
     classFilter: '',
     sectionFilter: '',
-    title: `${new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })} — Tuition Fee`,
+    title: `${new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })} — School Fee`,
     amount: '3500',
     discount: '0',
     dueDate: new Date().toISOString().slice(0, 10),
@@ -350,8 +393,10 @@ export function FeesView({
   const [receiptPreview, setReceiptPreview] = useState<{
     receiptNumber: string;
     studentName: string;
+    fatherName?: string;
     admissionNo?: string;
     className?: string;
+    section?: string;
     feeTitle: string;
     paymentDate: string;
     paymentMode: string;
@@ -534,7 +579,7 @@ export function FeesView({
       const payload = {
         isClassPackage: false,
         title: structForm.title.trim(),
-        category: structForm.category.trim() || 'Tuition',
+        category: structForm.category.trim() || 'School Fee',
         classId: meta.classId,
         gradeKey: meta.gradeKey,
         className: meta.className,
@@ -760,11 +805,12 @@ export function FeesView({
           payload: {
             studentId: stu.id,
             studentName: stu.payload?.name,
+            fatherName: getFatherName(stu.payload),
             admissionNo: stu.payload?.admissionNo,
             className: row.className,
             section: row.sectionLabel,
             guardianEmail: stu.payload?.guardianEmail || '',
-            feeType: demandForm.feeType.trim() || 'Tuition Fee',
+            feeType: demandForm.feeType.trim() || 'School Fee',
             title: cleanTitle,
             grossAmount: gross,
             discount,
@@ -855,9 +901,11 @@ export function FeesView({
           feeId: collectTarget.id,
           studentId: collectTarget.payload?.studentId,
           studentName: collectTarget.payload?.studentName,
+          fatherName: collectTarget.payload?.fatherName || getFatherName(studentById.get(collectTarget.payload?.studentId)?.payload),
           admissionNo: collectTarget.payload?.admissionNo,
           className: collectTarget.payload?.className,
-          feeType: collectTarget.payload?.feeType || 'Tuition Fee',
+          section: collectTarget.payload?.section || studentById.get(collectTarget.payload?.studentId)?.payload?.section || '',
+          feeType: collectTarget.payload?.feeType || 'School Fee',
           feeTitle: collectTarget.payload?.title,
           totalAmount: total,
           paidBefore,
@@ -905,8 +953,10 @@ export function FeesView({
       setReceiptPreview({
         receiptNumber,
         studentName: collectTarget.payload?.studentName || 'Student',
+        fatherName: collectTarget.payload?.fatherName || getFatherName(studentById.get(collectTarget.payload?.studentId)?.payload),
         admissionNo: collectTarget.payload?.admissionNo,
         className: collectTarget.payload?.className,
+        section: collectTarget.payload?.section || studentById.get(collectTarget.payload?.studentId)?.payload?.section || '',
         feeTitle: collectTarget.payload?.title || 'School Fee',
         paymentDate,
         paymentMode: payMode,
@@ -1026,6 +1076,11 @@ export function FeesView({
     }
   }
 
+  const studentById = useMemo(
+    () => new Map(students.map((s) => [s.id, s])),
+    [students],
+  );
+
   const defaulters = useMemo(
     () => fees.filter((f) => Number(f.payload?.amount || 0) > Number(f.payload?.paidAmount || 0)),
     [fees],
@@ -1097,11 +1152,11 @@ export function FeesView({
       )}
       <div className="flex flex-wrap gap-2">
         {[
-          ['demands', 'Tuition & Fee Demands'],
-          ['structures', 'Class Fee Structures'],
-          ['receipts', `Receipts & PDF (${receipts.length})`],
-          ['refunds', 'Refund Workflow'],
-          ['defaulters', `Defaulters (${defaulters.length})`],
+          ['demands', 'Student Fees'],
+          ['structures', 'Class Fee List'],
+          ['receipts', `Fee Receipts (${receipts.length})`],
+          ['refunds', 'Fee Refunds'],
+          ['defaulters', `Pending Fees (${defaulters.length})`],
         ].map(([k, label]) => (
           <button
             key={k}
@@ -1122,15 +1177,15 @@ export function FeesView({
 
       {subTab === 'demands' && (
         <div className="space-y-4">
-          {/* Top Manageable Tuition & Bulk Class/Section Demand Builder */}
+          {/* Top Manageable School Fee & Bulk Class/Section Demand Builder */}
           <form onSubmit={createBulkOrSingleDemands} className="erp-glass rounded-2xl p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className={`text-base font-bold ${theme === 'light' ? 'text-slate-900' : 'text-white'}`}>
-                  Assign Tuition / Fee Demand (Class &amp; Section Wise)
+                  Add Student Fees (Class &amp; Section Wise)
                 </h3>
                 <p className={`text-xs mt-0.5 ${theme === 'light' ? 'text-slate-600' : 'text-slate-400'}`}>
-                  Select a Fee Type (like Tuition Fee or add your own custom type), Class &amp; Section. Students whose fee is already paid stay deselected automatically; unpaid students stay checked.
+                  Select a Fee Type (like School Fee or add your own custom type), Class &amp; Section. Students whose fee is already paid stay deselected automatically; unpaid students stay checked.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
@@ -1188,7 +1243,7 @@ export function FeesView({
                 <input
                   className="erp-input"
                   required
-                  placeholder="e.g. December 2026 — Tuition Fee"
+                  placeholder="e.g. December 2026 — School Fee"
                   value={demandForm.title}
                   onChange={(e) => {
                     setDemandTitleDirty(true);
@@ -1340,7 +1395,13 @@ export function FeesView({
                               <p className={`font-bold ${theme === 'light' ? 'text-slate-900' : 'text-white'}`}>
                                 {row.studentName}
                               </p>
-                              <p className="text-[11px] text-slate-400">{row.admissionNo || 'No Adm#'}</p>
+                              <p className="text-[11px] text-slate-400">
+                                {formatStudentIdentityLine({
+                                  fatherName: row.fatherName,
+                                  className: row.gradeLabel,
+                                  section: row.sectionLabel,
+                                })}
+                              </p>
                             </td>
                             <td className="py-2 px-3">
                               <span className={theme === 'light' ? 'text-slate-700' : 'text-slate-200'}>
@@ -1470,39 +1531,54 @@ export function FeesView({
                 </>
               }
               columns={[
-                { key: 'stu', header: 'Student', render: (r) => <div><b>{r.payload?.studentName}</b><p className="text-[11px] text-slate-400">{r.payload?.className}</p></div> },
                 {
-                  key: 'title',
-                  header: 'Fee Type & Title',
+                  key: 'stu',
+                  header: 'Student',
                   render: (r) => (
                     <div>
-                      <p className="font-medium">{r.payload?.title}</p>
+                      <b>{r.payload?.studentName}</b>
+                      <p className="text-[11px] text-slate-400">
+                        {formatStudentIdentityLine(r.payload, studentById.get(r.payload?.studentId)?.payload)}
+                      </p>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'title',
+                  header: 'Fee',
+                  render: (r) => (
+                    <div className="leading-snug">
+                      <span className="font-medium">{r.payload?.title}</span>
                       {r.payload?.feeType && (
-                        <p className="text-[11px] text-slate-400">{r.payload.feeType}</p>
+                        <span className="text-[11px] text-slate-400"> · {r.payload.feeType}</span>
                       )}
                     </div>
                   ),
                 },
-                { key: 'net', header: 'Total Due', render: (r) => <span className="tabular-nums">{formatMoney(r.payload?.amount)}</span> },
+                {
+                  key: 'net',
+                  header: 'Due',
+                  render: (r) => <span className="tabular-nums font-semibold">{formatMoney(r.payload?.amount)}</span>,
+                },
                 {
                   key: 'paid',
-                  header: 'Paid / Remaining',
+                  header: 'Paid / Bal',
                   render: (r) => {
                     const paid = Number(r.payload?.paidAmount || 0);
                     const rem = Math.max(0, Number(r.payload?.amount || 0) - paid);
                     return (
-                      <div className="tabular-nums">
+                      <div className="tabular-nums flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                         <span className={theme === 'light' ? 'text-emerald-700 font-semibold' : 'text-emerald-300 font-semibold'}>
                           {formatMoney(paid)}
                         </span>
                         {rem > 0 ? (
-                          <p className={`text-[11px] font-semibold ${theme === 'light' ? 'text-rose-700' : 'text-rose-300'}`}>
+                          <span className={`text-[11px] font-semibold ${theme === 'light' ? 'text-rose-700' : 'text-rose-300'}`}>
                             Bal: {formatMoney(rem)}
-                          </p>
+                          </span>
                         ) : (
-                          <p className={`text-[11px] ${theme === 'light' ? 'text-emerald-700' : 'text-emerald-300'}`}>
+                          <span className={`text-[11px] font-medium ${theme === 'light' ? 'text-emerald-700' : 'text-emerald-300'}`}>
                             Paid in Full
-                          </p>
+                          </span>
                         )}
                       </div>
                     );
@@ -1512,11 +1588,12 @@ export function FeesView({
                 {
                   key: 'act',
                   header: 'Action',
+                  mobileActionPlacement: 'bottom',
                   render: (r) => {
                     const paidAmt = Number(r.payload?.paidAmount || 0);
                     const rem = Math.max(0, Number(r.payload?.amount || 0) - paidAmt);
                     return (
-                      <div className="flex items-center justify-end gap-2">
+                      <div className="flex items-center justify-end gap-2 w-full sm:w-auto">
                         {rem > 0 ? (
                           <button
                             type="button"
@@ -1525,12 +1602,12 @@ export function FeesView({
                               setCollectTarget(r);
                               setPayAmount(String(rem));
                             }}
-                            className="erp-btn-primary text-[11px] !py-1 !px-2.5 whitespace-nowrap"
+                            className="erp-btn-primary text-[11px] !py-1.5 !px-3.5 whitespace-nowrap flex-1 sm:flex-none justify-center"
                           >
-                            Collect
+                            Collect Fee
                           </button>
                         ) : (
-                          <span className={`text-xs font-semibold ${theme === 'light' ? 'text-emerald-700' : 'text-emerald-400'}`}>
+                          <span className={`text-xs font-semibold flex-1 sm:flex-none ${theme === 'light' ? 'text-emerald-700' : 'text-emerald-400'}`}>
                             Settled
                           </span>
                         )}
@@ -1673,7 +1750,7 @@ export function FeesView({
                       />
                     </label>
                     <label className="block text-xs text-slate-300 space-y-1">
-                      <span>Tuition Fee (₹)</span>
+                      <span>Monthly School Fee (₹)</span>
                       <input
                         type="number"
                         min={0}
@@ -1693,7 +1770,7 @@ export function FeesView({
                       />
                     </label>
                     <div className="block text-xs text-slate-300 space-y-1">
-                      <span>Tuition Frequency</span>
+                      <span>Fee Cycle</span>
                       <CreatableSelect
                         storageKey="billing_cycle"
                         schoolId={session.schoolId}
@@ -1728,7 +1805,7 @@ export function FeesView({
                     )}
                   </div>
                   <div className="rounded-xl border border-cyan-400/25 bg-cyan-500/5 px-3 py-2 text-[11px] text-slate-300 flex items-center justify-between">
-                    <span>Base Admission + Tuition + Lab</span>
+                    <span>Base Admission + School Fee + Lab</span>
                     <b className="text-cyan-300 tabular-nums">
                       {formatMoney(
                         (Number(structForm.admissionFee) || 0) +
@@ -1743,7 +1820,7 @@ export function FeesView({
                   <FeeTypeDropdown
                     schoolId={session.schoolId}
                     label="Fee Type / Category *"
-                    value={structForm.category || 'Tuition Fee'}
+                    value={structForm.category || 'School Fee'}
                     onChange={(nextCat) =>
                       setStructForm((prev) => ({
                         ...prev,
@@ -1867,7 +1944,7 @@ export function FeesView({
                   },
                   {
                     key: 'tui',
-                    header: 'Tuition / Head',
+                    header: 'School Fee / Head',
                     render: (r) => (
                       <div>
                         <span className="tabular-nums font-semibold text-white">
@@ -1921,7 +1998,7 @@ export function FeesView({
                                   : '';
                               setStructForm({
                                 title: r.payload?.title || '',
-                                category: r.payload?.category || 'Tuition',
+                                category: r.payload?.category || 'School Fee',
                                 classSelection: cSel,
                                 streamKey: r.payload?.streamKey || '',
                                 admissionFee: String(r.payload?.admissionFee ?? '6000'),
@@ -1989,7 +2066,18 @@ export function FeesView({
             }
             columns={[
               { key: 'no', header: 'Receipt #', render: (r) => <span className={`font-mono font-semibold ${theme === 'light' ? 'text-sky-700' : 'text-cyan-300'}`}>{r.payload?.receiptNumber}</span> },
-              { key: 'stu', header: 'Student', render: (r) => <div><b>{r.payload?.studentName}</b><p className="text-[11px] text-slate-400">{r.payload?.className}</p></div> },
+              {
+                key: 'stu',
+                header: 'Student',
+                render: (r) => (
+                  <div>
+                    <b>{r.payload?.studentName}</b>
+                    <p className="text-[11px] text-slate-400">
+                      {formatStudentIdentityLine(r.payload, studentById.get(r.payload?.studentId)?.payload)}
+                    </p>
+                  </div>
+                ),
+              },
               { key: 'fee', header: 'Fee', render: (r) => r.payload?.feeTitle },
               {
                 key: 'amt',
@@ -2016,8 +2104,10 @@ export function FeesView({
                   const receiptData = {
                     receiptNumber: r.payload?.receiptNumber,
                     studentName: r.payload?.studentName,
+                    fatherName: getFatherName(r.payload, studentById.get(r.payload?.studentId)?.payload),
                     admissionNo: r.payload?.admissionNo,
-                    className: r.payload?.className,
+                    className: formatClassSection(r.payload?.className, r.payload?.section || studentById.get(r.payload?.studentId)?.payload?.section),
+                    section: r.payload?.section || studentById.get(r.payload?.studentId)?.payload?.section || '',
                     feeTitle: r.payload?.feeTitle,
                     paymentDate: r.payload?.paymentDate,
                     paymentMode: r.payload?.paymentMode,
@@ -2042,6 +2132,7 @@ export function FeesView({
                         type="button"
                         onClick={() =>
                           generateFeeReceiptPdf({
+                            schoolId: session.schoolId,
                             schoolName: session.schoolName,
                             ...receiptData,
                           })
@@ -2092,7 +2183,18 @@ export function FeesView({
             }
             columns={[
               { key: 'rc', header: 'Receipt #', render: (r) => <span className="font-mono text-cyan-300">{r.payload?.receiptNumber}</span> },
-              { key: 'stu', header: 'Student', render: (r) => r.payload?.studentName },
+              {
+                key: 'stu',
+                header: 'Student',
+                render: (r) => (
+                  <div>
+                    <b>{r.payload?.studentName}</b>
+                    <p className="text-[11px] text-slate-400">
+                      {formatStudentIdentityLine(r.payload, studentById.get(r.payload?.studentId)?.payload)}
+                    </p>
+                  </div>
+                ),
+              },
               { key: 'amt', header: 'Amount', render: (r) => formatMoney(r.payload?.amount) },
               { key: 'reason', header: 'Reason', render: (r) => r.payload?.reason },
               { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status || 'PENDING'} /> },
@@ -2123,12 +2225,12 @@ export function FeesView({
           <DataTable
             data={filteredDefaulters}
             rowKey={(r) => r.id}
-            searchPlaceholder="Search defaulter student, class, fee…"
+            searchPlaceholder="Search student, class, fee…"
             filters={
               <>
                 {feeClassOptions.length > 0 && (
                   <FilterSelect
-                    label="Filter defaulters by class"
+                    label="Filter pending fees by class"
                     value={defaulterClassFilter}
                     onChange={setDefaulterClassFilter}
                     options={[
@@ -2148,11 +2250,12 @@ export function FeesView({
                 type="button"
                 onClick={() =>
                   downloadCsv(
-                    'fee-defaulters',
-                    ['Student', 'Class', 'Fee Title', 'Due Amount', 'Paid', 'Balance', 'Due Date'],
+                    'pending-fees',
+                    ['Student', 'Father Name', 'Class', 'Fee Title', 'Due Amount', 'Paid', 'Balance', 'Due Date'],
                     filteredDefaulters.map((d) => [
                       d.payload?.studentName,
-                      d.payload?.className,
+                      getFatherName(d.payload, studentById.get(d.payload?.studentId)?.payload),
+                      formatClassSection(d.payload?.className, d.payload?.section || studentById.get(d.payload?.studentId)?.payload?.section),
                       d.payload?.title,
                       d.payload?.amount,
                       d.payload?.paidAmount,
@@ -2163,12 +2266,22 @@ export function FeesView({
                 }
                 className="erp-btn-secondary text-xs"
               >
-                <Download className="w-3.5 h-3.5" /> Export Defaulters CSV
+                <Download className="w-3.5 h-3.5" /> Export Pending Fees CSV
               </button>
             }
             columns={[
-              { key: 'stu', header: 'Student', render: (r) => <b>{r.payload?.studentName}</b> },
-              { key: 'cls', header: 'Class', render: (r) => r.payload?.className },
+              {
+                key: 'stu',
+                header: 'Student',
+                render: (r) => (
+                  <div>
+                    <b>{r.payload?.studentName}</b>
+                    <p className="text-[11px] text-slate-400">
+                      {formatStudentIdentityLine(r.payload, studentById.get(r.payload?.studentId)?.payload)}
+                    </p>
+                  </div>
+                ),
+              },
               { key: 'title', header: 'Fee', render: (r) => r.payload?.title },
               {
                 key: 'bal',
@@ -2276,44 +2389,93 @@ export function FeesView({
       >
         {receiptPreview && (() => {
           const isPaidFull = receiptPreview.balanceRemaining <= 0;
+          const tpl = getCachedDocumentTemplates(session.schoolId);
+          const cfg = tpl.feeReceipt;
+          const accent = cfg.accentColor || '#1d4ed8';
+          const isCustomFull = cfg.style === 'custom' && Boolean(cfg.customBgDataUrl) && !cfg.useCustomBgAsHeaderOnly;
+          const isCustomHeader = cfg.style === 'custom' && Boolean(cfg.customBgDataUrl) && cfg.useCustomBgAsHeaderOnly;
           return (
             <div className="space-y-4">
-              <div className="rounded-xl border border-slate-300 bg-white text-slate-900 p-4 sm:p-5 space-y-3 shadow-sm">
-                <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
-                  <div>
-                    <p className="text-sm font-extrabold uppercase text-slate-950">{session.schoolName}</p>
-                    <p className="text-[11px] text-slate-600">Official Fee Payment Receipt</p>
-                  </div>
-                  <div className="text-right text-xs">
-                    <p className="font-mono font-bold text-sky-700">{receiptPreview.receiptNumber}</p>
-                    <p className="text-[11px] text-slate-500">{formatDateIN(receiptPreview.paymentDate)}</p>
-                  </div>
-                </div>
+              <div className="relative rounded-xl border border-slate-300 bg-white text-slate-900 overflow-hidden shadow-sm">
+                {isCustomFull && (
+                  <img
+                    src={cfg.customBgDataUrl}
+                    alt="School receipt format"
+                    className="absolute inset-0 w-full h-full object-cover opacity-90 pointer-events-none"
+                  />
+                )}
+                <div className="relative z-10 p-4 sm:p-5 space-y-3">
+                  {isCustomHeader ? (
+                    <div className="border-b border-slate-200 pb-2 bg-white">
+                      <img src={cfg.customBgDataUrl} alt="School letterhead" className="w-full max-h-28 object-contain" />
+                      <div className="flex justify-between text-xs mt-1.5 font-semibold">
+                        <span className="font-mono" style={{ color: accent }}>{receiptPreview.receiptNumber}</span>
+                        <span className="text-slate-600">{formatDateIN(receiptPreview.paymentDate)}</span>
+                      </div>
+                    </div>
+                  ) : isCustomFull ? (
+                    <div className="flex justify-between text-xs pt-12 font-bold">
+                      <span className="bg-white/90 px-2 py-0.5 rounded font-mono" style={{ color: accent }}>{receiptPreview.receiptNumber}</span>
+                      <span className="bg-white/90 px-2 py-0.5 rounded text-slate-700">{formatDateIN(receiptPreview.paymentDate)}</span>
+                    </div>
+                  ) : (
+                    <div
+                      className="flex items-start justify-between gap-2 pb-3 -mx-4 -mt-4 sm:-mx-5 sm:-mt-5 px-4 pt-3 sm:px-5"
+                      style={{
+                        backgroundColor: cfg.style === 'modern' ? '#ffffff' : accent,
+                        color: cfg.style === 'modern' ? '#0f172a' : '#ffffff',
+                        borderBottom: `2px solid ${accent}`,
+                        borderLeft: cfg.style === 'modern' ? `6px solid ${accent}` : undefined,
+                      }}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {cfg.showLogo && tpl.branding.logoDataUrl && (
+                          <img src={tpl.branding.logoDataUrl} alt="Logo" className="w-10 h-10 rounded bg-white p-0.5 object-contain shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-sm font-extrabold uppercase truncate">{session.schoolName}</p>
+                          <p className="text-[11px] opacity-90">{cfg.title || 'Official Fee Payment Receipt'}</p>
+                          {tpl.branding.boardName && (
+                            <p className="text-[10px] opacity-80 truncate">{tpl.branding.boardName}{tpl.branding.affiliationNo ? ` · Aff: ${tpl.branding.affiliationNo}` : ''}</p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right text-xs shrink-0">
+                        <p className="font-mono font-bold">{receiptPreview.receiptNumber}</p>
+                        <p className="text-[11px] opacity-85">{formatDateIN(receiptPreview.paymentDate)}</p>
+                      </div>
+                    </div>
+                  )}
 
                 <div
                   className={`rounded-lg border px-3 py-2 text-xs font-bold flex items-center gap-2 ${
                     isPaidFull
-                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                      : 'border-amber-300 bg-amber-50 text-amber-900'
+                      ? 'border-emerald-300 bg-emerald-50/95 text-emerald-800'
+                      : 'border-amber-300 bg-amber-50/95 text-amber-900'
                   }`}
                 >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
                     {isPaidFull
-                      ? 'PAID IN FULL — No remaining balance on this fee demand.'
+                      ? 'PAID IN FULL — No remaining balance.'
                       : `PARTIAL PAYMENT — Remaining Balance Due: ${formatMoney(receiptPreview.balanceRemaining)}`}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 rounded-lg p-3 border border-slate-200">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-slate-50/92 rounded-lg p-3 border border-slate-200">
                   <div>
                     <p className="text-slate-500 text-[11px]">Student</p>
                     <p className="font-bold text-slate-950">{receiptPreview.studentName}</p>
+                    {(receiptPreview.fatherName || receiptPreview.className) && (
+                      <p className="text-[11px] text-slate-600">
+                        {formatStudentIdentityLine(receiptPreview)}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <p className="text-slate-500 text-[11px]">Class &amp; Adm No</p>
                     <p className="font-semibold text-slate-900">
-                      {receiptPreview.className || '—'} · {receiptPreview.admissionNo || '—'}
+                      {formatClassSection(receiptPreview.className, receiptPreview.section) || '—'} · {receiptPreview.admissionNo || '—'}
                     </p>
                   </div>
                   <div>
@@ -2328,40 +2490,60 @@ export function FeesView({
                   </div>
                 </div>
 
-                <div className="divide-y divide-slate-200 text-xs tabular-nums">
-                  <div className="flex justify-between py-1.5">
-                    <span className="text-slate-600">Total Demand ({receiptPreview.feeTitle})</span>
-                    <span className="font-semibold text-slate-900">{formatMoney(receiptPreview.totalAmount)}</span>
+                <div className="divide-y divide-slate-200 text-xs tabular-nums bg-white/92 rounded-lg px-2.5 border border-slate-200">
+                  <div className="flex justify-between py-1.5 gap-2">
+                    <span className="text-slate-600">Total Fee ({receiptPreview.feeTitle})</span>
+                    <span className="font-semibold text-slate-900 shrink-0">{formatMoney(receiptPreview.totalAmount)}</span>
                   </div>
                   {receiptPreview.paidBefore > 0 && (
-                    <div className="flex justify-between py-1.5">
+                    <div className="flex justify-between py-1.5 gap-2">
                       <span className="text-slate-600">Previously Paid</span>
-                      <span className="text-slate-700">{formatMoney(receiptPreview.paidBefore)}</span>
+                      <span className="text-slate-700 shrink-0">{formatMoney(receiptPreview.paidBefore)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between py-1.5">
+                  <div className="flex justify-between py-1.5 gap-2">
                     <span className="font-bold text-slate-950">Paid Now (This Receipt)</span>
-                    <span className="font-extrabold text-emerald-700">{formatMoney(receiptPreview.paidNow)}</span>
+                    <span className="font-extrabold text-emerald-700 shrink-0">{formatMoney(receiptPreview.paidNow)}</span>
                   </div>
-                  <div className="flex justify-between py-1.5">
-                    <span className="text-slate-600">Cumulative Paid To Date</span>
-                    <span className="font-semibold text-slate-900">{formatMoney(receiptPreview.cumulativePaid)}</span>
+                  <div className="flex justify-between py-1.5 gap-2">
+                    <span className="text-slate-600">Total Paid Till Date</span>
+                    <span className="font-semibold text-slate-900 shrink-0">{formatMoney(receiptPreview.cumulativePaid)}</span>
                   </div>
-                  <div className="flex justify-between py-2 font-bold">
+                  <div className="flex justify-between py-2 font-bold gap-2">
                     <span className={isPaidFull ? 'text-emerald-700' : 'text-rose-700'}>Remaining Balance Due</span>
-                    <span className={isPaidFull ? 'text-emerald-700' : 'text-rose-700'}>
+                    <span className={`${isPaidFull ? 'text-emerald-700' : 'text-rose-700'} shrink-0`}>
                       {formatMoney(receiptPreview.balanceRemaining)}
                     </span>
                   </div>
                 </div>
 
                 <div className="pt-3 border-t border-slate-200 flex items-end justify-between text-[10px] text-slate-500">
-                  <div className="border border-dashed border-slate-400 px-3 py-2 rounded font-bold text-slate-600">
-                    SCHOOL SEAL / STAMP
+                  {cfg.showStamp ? (
+                    tpl.branding.stampDataUrl ? (
+                      <img src={tpl.branding.stampDataUrl} alt="School Stamp" className="h-12 w-12 object-contain" />
+                    ) : (
+                      <div className="border border-dashed border-slate-400 px-3 py-2 rounded font-bold text-slate-600">
+                        SCHOOL SEAL / STAMP
+                      </div>
+                    )
+                  ) : <span />}
+                  <div className="text-right">
+                    {cfg.showSignature && tpl.branding.signatureDataUrl && (
+                      <img src={tpl.branding.signatureDataUrl} alt="Signature" className="h-8 ml-auto object-contain mb-0.5" />
+                    )}
+                    <div className="border-t border-slate-400 pt-1 px-3 font-semibold text-slate-700">
+                      {cfg.signatoryLabel || 'Accounts Officer / Sign'}
+                    </div>
                   </div>
-                  <div className="border-t border-slate-400 pt-1 px-3 font-semibold text-slate-700">
-                    Accounts Officer / Sign
-                  </div>
+                </div>
+                {cfg.footerNote && (
+                  <p className="text-center text-[10px] text-slate-500">{cfg.footerNote}</p>
+                )}
+                {cfg.style === 'dual' && (
+                  <p className="text-center text-[10px] font-semibold text-sky-700 bg-sky-50 border border-sky-200 rounded py-1">
+                    PDF will include 2 copies (School Copy + Student Copy) on one A4 page.
+                  </p>
+                )}
                 </div>
               </div>
 
@@ -2373,6 +2555,7 @@ export function FeesView({
                   type="button"
                   onClick={() =>
                     generateFeeReceiptPdf({
+                      schoolId: session.schoolId,
                       schoolName: session.schoolName,
                       ...receiptPreview,
                     })
@@ -4428,6 +4611,7 @@ export function ExpensesFundsView({
     if (fundRequestsEnabled) return 'approval';
     return 'entry';
   });
+  const [approvalTab, setApprovalTab] = useState<'requests' | 'transfers' | 'final_check'>('requests');
 
   const [requests, setRequests] = useState<Array<SchoolEntityDoc<any>>>([]);
   const [disbursements, setDisbursements] = useState<Array<SchoolEntityDoc<any>>>([]);
@@ -5188,7 +5372,7 @@ export function ExpensesFundsView({
       ? [
           {
             key: 'approval' as ExpenseScreenKey,
-            label: '2. Request Approval',
+            label: '2. Fund Approvals & Checks',
             icon: <ClipboardCheck className="w-4 h-4" />,
             badge: requests.filter((r) => (r.status || 'PENDING') === 'PENDING').length,
           },
@@ -5389,226 +5573,558 @@ export function ExpensesFundsView({
         </div>
       )}
 
-      {/* SCREEN 2: REQUEST APPROVAL, DISBURSEMENT & SETTLEMENT */}
-      {activeScreen === 'approval' && fundRequestsEnabled && (
-        <div className="space-y-4">
-          <div className="erp-glass rounded-2xl p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <div>
-                <h3 className="text-base font-bold text-white">Department Fund Requests &amp; Approvals</h3>
-                <p className="text-xs text-slate-400">
-                  Review department requests, approve budgets, disburse advances with UTR, and settle accounts.
-                </p>
-              </div>
-              {isTopSchoolAdmin && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-500/35 bg-emerald-500/15 text-[11px] font-semibold text-emerald-300">
-                  <ShieldCheck className="w-3.5 h-3.5" /> School Admin Approval Authority
-                </span>
-              )}
+      {/* SCREEN 2: 3 POLISHED TABS — REQUEST APPROVAL, TRANSFER & CONFIRMATION, FINAL CHECK */}
+      {activeScreen === 'approval' && fundRequestsEnabled && (() => {
+        const pendingReqs = requests.filter((r) => (r.status || 'PENDING') === 'PENDING');
+        const approvedReqs = requests.filter((r) => r.status === 'APPROVED');
+        const rejectedReqs = requests.filter((r) => r.status === 'REJECTED');
+        const totalRequestedAmt = requests.reduce((s, r) => s + Number(r.payload?.requestedAmount || 0), 0);
+
+        const awaitingConfirmTransfers = disbursements.filter((d) => (d.status || 'TRANSFERRED') === 'TRANSFERRED');
+        const confirmedTransfers = disbursements.filter((d) => d.status === 'CONFIRMED');
+        const totalTransferredAmt = disbursements.reduce((s, d) => s + Number(d.payload?.amount || 0), 0);
+
+        const approvedAwaitingTransfer = approvedReqs.filter((r) => {
+          const sent = disbursements
+            .filter((d) => d.payload?.requestId === r.id)
+            .reduce((s, d) => s + Number(d.payload?.amount || 0), 0);
+          return sent < Number(r.payload?.approvedAmount || 0);
+        });
+
+        const totalSettledBills = settlements.reduce((s, st) => s + Number(st.payload?.expensesTotal || 0), 0);
+        const totalReturnedCash = settlements.reduce((s, st) => s + Number(st.payload?.returnedAmount || 0), 0);
+
+        const subTabs: Array<{
+          id: 'requests' | 'transfers' | 'final_check';
+          label: string;
+          shortLabel: string;
+          icon: React.ComponentType<{ className?: string }>;
+          badge?: number;
+        }> = [
+          {
+            id: 'requests',
+            label: 'Department Fund Request Approval',
+            shortLabel: 'Request Approval',
+            icon: ClipboardCheck,
+            badge: pendingReqs.length,
+          },
+          {
+            id: 'transfers',
+            label: 'Fund Transfer & Confirmation',
+            shortLabel: 'Transfer & Confirm',
+            icon: CreditCard,
+            badge: awaitingConfirmTransfers.length || approvedAwaitingTransfer.length,
+          },
+          {
+            id: 'final_check',
+            label: 'Final Check',
+            shortLabel: 'Final Check',
+            icon: CheckCircle2,
+            badge: approvedReqs.length,
+          },
+        ];
+
+        return (
+          <div className="space-y-4">
+            {/* 3 Clear Workflow Tabs */}
+            <div className="erp-glass rounded-2xl p-2 flex items-center gap-1.5 overflow-x-auto max-w-full">
+              {subTabs.map((tab) => {
+                const TabIcon = tab.icon;
+                const active = approvalTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setApprovalTab(tab.id)}
+                    className={`shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer min-h-[42px] ${
+                      active
+                        ? 'bg-gradient-to-r from-[#0ea5e9] via-[#2563eb] to-[#4f46e5] text-white shadow-[0_6px_18px_rgba(37,99,235,0.3)]'
+                        : 'text-slate-300 hover:text-white hover:bg-[#102652]/80 border border-transparent'
+                    }`}
+                  >
+                    <TabIcon className="w-4 h-4 shrink-0" />
+                    <span className="hidden sm:inline">{tab.label}</span>
+                    <span className="sm:hidden">{tab.shortLabel}</span>
+                    {typeof tab.badge === 'number' && tab.badge > 0 && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none tabular-nums ${
+                          active
+                            ? 'bg-white/25 text-white'
+                            : 'bg-amber-500/20 text-amber-300 border border-amber-400/35'
+                        }`}
+                      >
+                        {tab.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
-            <DataTable
-              data={filteredRequests}
-              rowKey={(r) => r.id}
-              searchPlaceholder="Search department, purpose, or requester…"
-              filters={
-                <>
-                  <FilterSelect
-                    label="Filter fund requests by status"
-                    value={reqStatusFilter}
-                    onChange={setReqStatusFilter}
-                    options={[
-                      { value: '', label: 'All Statuses' },
-                      { value: 'PENDING', label: 'Pending' },
-                      { value: 'APPROVED', label: 'Approved' },
-                      { value: 'SETTLED', label: 'Settled' },
-                      { value: 'REJECTED', label: 'Rejected' },
+            {/* TAB 1: DEPARTMENT FUND REQUEST APPROVAL */}
+            {approvalTab === 'requests' && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="erp-glass-amber rounded-2xl p-3.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-amber-300">Pending Approval</p>
+                    <p className="text-xl font-extrabold text-white tabular-nums mt-0.5">{pendingReqs.length}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">Waiting for review</p>
+                  </div>
+                  <div className="erp-glass-emerald rounded-2xl p-3.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-emerald-300">Approved</p>
+                    <p className="text-xl font-extrabold text-white tabular-nums mt-0.5">{approvedReqs.length}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">Ready for transfer / check</p>
+                  </div>
+                  <div className="erp-glass rounded-2xl p-3.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-rose-300">Rejected</p>
+                    <p className="text-xl font-extrabold text-white tabular-nums mt-0.5">{rejectedReqs.length}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">Closed requests</p>
+                  </div>
+                  <div className="erp-glass-cyan rounded-2xl p-3.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-cyan-300">Total Requested</p>
+                    <p className="text-xl font-extrabold text-white tabular-nums mt-0.5 truncate">{formatMoney(totalRequestedAmt)}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">Across {requests.length} requests</p>
+                  </div>
+                </div>
+
+                <div className="erp-glass rounded-2xl p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div>
+                      <h3 className="text-base font-bold text-white">Department Fund Request Approval</h3>
+                      <p className="text-xs text-slate-400">
+                        Review incoming department requests and approve, reject, or move forward to transfer.
+                      </p>
+                    </div>
+                    {isTopSchoolAdmin && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-500/35 bg-emerald-500/15 text-[11px] font-semibold text-emerald-300">
+                        <ShieldCheck className="w-3.5 h-3.5" /> School Admin Approval Authority
+                      </span>
+                    )}
+                  </div>
+
+                  <DataTable
+                    data={filteredRequests}
+                    rowKey={(r) => r.id}
+                    searchPlaceholder="Search department, purpose, or requester…"
+                    filters={
+                      <>
+                        <FilterSelect
+                          label="Filter fund requests by status"
+                          value={reqStatusFilter}
+                          onChange={setReqStatusFilter}
+                          options={[
+                            { value: '', label: 'All Statuses' },
+                            { value: 'PENDING', label: 'Pending' },
+                            { value: 'APPROVED', label: 'Approved' },
+                            { value: 'SETTLED', label: 'Settled' },
+                            { value: 'REJECTED', label: 'Rejected' },
+                          ]}
+                        />
+                        {reqDeptOptions.length > 0 && (
+                          <FilterSelect
+                            label="Filter fund requests by department"
+                            value={reqDeptFilter}
+                            onChange={setReqDeptFilter}
+                            options={[
+                              { value: '', label: 'All Departments' },
+                              ...reqDeptOptions.map((d) => ({ value: d, label: d })),
+                            ]}
+                          />
+                        )}
+                        <ClearFiltersButton
+                          activeCount={(reqStatusFilter ? 1 : 0) + (reqDeptFilter ? 1 : 0)}
+                          onClick={() => {
+                            setReqStatusFilter('');
+                            setReqDeptFilter('');
+                          }}
+                        />
+                      </>
+                    }
+                    columns={[
+                      {
+                        key: 'dept',
+                        header: 'Department & Requester',
+                        render: (r) => (
+                          <div>
+                            <b className="text-white">{r.payload?.departmentName || 'General'}</b>
+                            <p className="text-[11px] text-slate-400">By: {r.payload?.requestedByName || 'Staff'}</p>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: 'purp',
+                        header: 'Category & Purpose',
+                        render: (r) => (
+                          <div>
+                            <span className="text-[11px] font-semibold text-cyan-300">{r.payload?.category || 'General'}</span>
+                            <p className="text-xs text-slate-200">{r.payload?.purpose}</p>
+                          </div>
+                        ),
+                      },
+                      { key: 'req', header: 'Requested', render: (r) => <span className="tabular-nums">{formatMoney(r.payload?.requestedAmount)}</span> },
+                      {
+                        key: 'app',
+                        header: 'Approved / Sent',
+                        render: (r) => {
+                          const disb = disbursements
+                            .filter((d) => d.payload?.requestId === r.id)
+                            .reduce((s, d) => s + Number(d.payload?.amount || 0), 0);
+                          return (
+                            <div className="tabular-nums text-xs">
+                              <div className="font-semibold text-emerald-300">{formatMoney(r.payload?.approvedAmount || 0)}</div>
+                              {disb > 0 && <div className="text-[11px] text-slate-400">Sent: {formatMoney(disb)}</div>}
+                            </div>
+                          );
+                        },
+                      },
+                      { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status || 'PENDING'} /> },
+                      {
+                        key: 'act',
+                        header: 'Controls',
+                        render: (r) => (
+                          <KebabActionMenu
+                            ariaLabel={`Actions for fund request ${r.payload?.purpose || ''}`}
+                            items={[
+                              {
+                                key: 'approve',
+                                label: 'Approve Request',
+                                variant: 'success',
+                                hidden: !(canApproveFunds && r.status === 'PENDING'),
+                                onClick: () => {
+                                  setApproveTarget(r);
+                                  setApproveAmount(String(r.payload?.requestedAmount || ''));
+                                },
+                              },
+                              {
+                                key: 'reject',
+                                label: 'Reject Request',
+                                variant: 'warning',
+                                hidden: !(canApproveFunds && r.status === 'PENDING'),
+                                onClick: () => {
+                                  setRejectTarget(r);
+                                  setRejectReason('');
+                                },
+                              },
+                              {
+                                key: 'delete',
+                                label: 'Delete Pending Request',
+                                variant: 'danger',
+                                hidden: r.status !== 'PENDING',
+                                onClick: () => setDeleteFundTarget(r),
+                              },
+                              {
+                                key: 'disburse',
+                                label: 'Send Money',
+                                variant: 'accent',
+                                hidden: !(canApproveFunds && r.status === 'APPROVED'),
+                                onClick: () => {
+                                  setDisbTarget(r);
+                                  setDisbForm({ amount: String(r.payload?.approvedAmount || ''), utr: '' });
+                                },
+                              },
+                              {
+                                key: 'add_bill',
+                                label: 'Add Expense Bill',
+                                hidden: !(r.status === 'APPROVED' && expensesEnabled),
+                                onClick: () => {
+                                  setEntryForm((prev) => ({
+                                    ...prev,
+                                    requestId: r.id,
+                                    departmentId: r.payload?.departmentId || prev.departmentId,
+                                    category: r.payload?.category || prev.category,
+                                  }));
+                                  setActiveScreen('entry');
+                                },
+                              },
+                              {
+                                key: 'settle',
+                                label: 'Final Check',
+                                variant: 'success',
+                                hidden: r.status !== 'APPROVED',
+                                onClick: () => setSettleTarget(r),
+                              },
+                            ]}
+                          />
+                        ),
+                      },
                     ]}
                   />
-                  {reqDeptOptions.length > 0 && (
-                    <FilterSelect
-                      label="Filter fund requests by department"
-                      value={reqDeptFilter}
-                      onChange={setReqDeptFilter}
-                      options={[
-                        { value: '', label: 'All Departments' },
-                        ...reqDeptOptions.map((d) => ({ value: d, label: d })),
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: FUND TRANSFER & CONFIRMATION */}
+            {approvalTab === 'transfers' && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="erp-glass-cyan rounded-2xl p-3.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-cyan-300">Total Transferred</p>
+                    <p className="text-xl font-extrabold text-white tabular-nums mt-0.5 truncate">{formatMoney(totalTransferredAmt)}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">{disbursements.length} transfer records</p>
+                  </div>
+                  <div className="erp-glass-emerald rounded-2xl p-3.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-emerald-300">Confirmed Received</p>
+                    <p className="text-xl font-extrabold text-white tabular-nums mt-0.5">{confirmedTransfers.length}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">Receipt verified</p>
+                  </div>
+                  <div className="erp-glass-amber rounded-2xl p-3.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-amber-300">Awaiting Confirmation</p>
+                    <p className="text-xl font-extrabold text-white tabular-nums mt-0.5">{awaitingConfirmTransfers.length}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">Pending receipt confirmation</p>
+                  </div>
+                </div>
+
+                {canApproveFunds && approvedAwaitingTransfer.length > 0 && (
+                  <div className="erp-glass rounded-2xl p-4 sm:p-5 space-y-3">
+                    <div>
+                      <h3 className="text-sm sm:text-base font-bold text-white">Approved &amp; Ready to Send Money</h3>
+                      <p className="text-xs text-slate-400">
+                        Transfer approved funds with UTR reference to start receipt confirmation.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {approvedAwaitingTransfer.map((r) => {
+                        const approvedAmt = Number(r.payload?.approvedAmount || 0);
+                        const sentAmt = disbursements
+                          .filter((d) => d.payload?.requestId === r.id)
+                          .reduce((s, d) => s + Number(d.payload?.amount || 0), 0);
+                        const remaining = Math.max(0, approvedAmt - sentAmt);
+                        return (
+                          <div
+                            key={r.id}
+                            className="rounded-xl border border-[#1f3e70] bg-[#081633]/85 p-3.5 flex flex-wrap items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold text-white truncate">
+                                {r.payload?.departmentName || 'General'} — {r.payload?.purpose}
+                              </p>
+                              <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                                Approved: <b className="text-emerald-300">{formatMoney(approvedAmt)}</b>
+                                {sentAmt > 0 ? ` · Sent: ${formatMoney(sentAmt)}` : ''}
+                                {` · Due: ${formatMoney(remaining)}`}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDisbTarget(r);
+                                setDisbForm({ amount: String(remaining), utr: '' });
+                              }}
+                              className="erp-btn-primary text-xs !py-1.5 !px-3 shrink-0"
+                            >
+                              <CreditCard className="w-3.5 h-3.5" /> Send Money
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="erp-glass rounded-2xl p-4 sm:p-5">
+                  <div className="mb-3">
+                    <h3 className="text-base font-bold text-white">Fund Transfer &amp; Confirmation Log</h3>
+                    <p className="text-xs text-slate-400">
+                      Track every UTR transfer and confirm receipt once funds reach the department.
+                    </p>
+                  </div>
+                  {disbursements.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#24497d] bg-[#07132b]/40 px-4 py-10 text-center">
+                      <CreditCard className="w-8 h-8 text-cyan-400/70 mx-auto mb-2" />
+                      <p className="text-sm font-semibold text-slate-200">No fund transfers yet</p>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Approve a department request and click Send Money to record a transfer with UTR.
+                      </p>
+                    </div>
+                  ) : (
+                    <DataTable
+                      data={disbursements}
+                      rowKey={(r) => r.id}
+                      searchPlaceholder="Search UTR, department, or request…"
+                      columns={[
+                        { key: 'utr', header: 'UTR Reference', render: (r) => <span className="font-mono text-cyan-300">{r.payload?.utr || '—'}</span> },
+                        {
+                          key: 'req',
+                          header: 'Department / Request',
+                          render: (r) => {
+                            const req = requests.find((q) => q.id === r.payload?.requestId);
+                            return req ? (
+                              <div>
+                                <b className="text-white">{req.payload?.departmentName || 'General'}</b>
+                                <p className="text-[11px] text-slate-400">{req.payload?.purpose}</p>
+                              </div>
+                            ) : (
+                              r.payload?.requestId
+                            );
+                          },
+                        },
+                        { key: 'amt', header: 'Amount', render: (r) => <b className="tabular-nums text-white">{formatMoney(r.payload?.amount)}</b> },
+                        { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status || 'TRANSFERRED'} /> },
+                        {
+                          key: 'act',
+                          header: 'Confirmation',
+                          render: (r) =>
+                            r.status === 'TRANSFERRED' ? (
+                              <button type="button" onClick={() => confirmReceipt(r)} className="erp-btn-primary text-[11px] !py-1.5 !px-3">
+                                Confirm Receipt
+                              </button>
+                            ) : (
+                              <span className="text-xs font-medium text-emerald-300">
+                                Confirmed by {r.payload?.confirmedBy || 'Staff'}
+                              </span>
+                            ),
+                        },
                       ]}
                     />
                   )}
-                  <ClearFiltersButton
-                    activeCount={(reqStatusFilter ? 1 : 0) + (reqDeptFilter ? 1 : 0)}
-                    onClick={() => {
-                      setReqStatusFilter('');
-                      setReqDeptFilter('');
-                    }}
-                  />
-                </>
-              }
-              columns={[
-                {
-                  key: 'dept',
-                  header: 'Department & Requester',
-                  render: (r) => (
-                    <div>
-                      <b className="text-white">{r.payload?.departmentName || 'General'}</b>
-                      <p className="text-[11px] text-slate-400">By: {r.payload?.requestedByName || 'Staff'}</p>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: FINAL CHECK */}
+            {approvalTab === 'final_check' && (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="erp-glass-amber rounded-2xl p-3.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-amber-300">Ready for Check</p>
+                    <p className="text-xl font-extrabold text-white tabular-nums mt-0.5">{approvedReqs.length}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">Open approved funds</p>
+                  </div>
+                  <div className="erp-glass-emerald rounded-2xl p-3.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-emerald-300">Completed Checks</p>
+                    <p className="text-xl font-extrabold text-white tabular-nums mt-0.5">{settlements.length}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">Closed &amp; verified</p>
+                  </div>
+                  <div className="erp-glass-cyan rounded-2xl p-3.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-cyan-300">Bills Logged</p>
+                    <p className="text-xl font-extrabold text-white tabular-nums mt-0.5 truncate">{formatMoney(totalSettledBills)}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">Across closed checks</p>
+                  </div>
+                  <div className="erp-glass rounded-2xl p-3.5 min-w-0">
+                    <p className="text-[11px] font-semibold text-violet-300">Returned Cash</p>
+                    <p className="text-xl font-extrabold text-white tabular-nums mt-0.5 truncate">{formatMoney(totalReturnedCash)}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">Balance returned to school</p>
+                  </div>
+                </div>
+
+                {/* Open Funds Awaiting Final Check */}
+                <div className="erp-glass rounded-2xl p-4 sm:p-5 space-y-3">
+                  <div>
+                    <h3 className="text-base font-bold text-white">Open Funds for Final Check</h3>
+                    <p className="text-xs text-slate-400">
+                      Match confirmed received funds against logged bills and returned cash, then close the request.
+                    </p>
+                  </div>
+                  {approvedReqs.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#24497d] bg-[#07132b]/40 px-4 py-8 text-center">
+                      <CheckCircle2 className="w-8 h-8 text-emerald-400/70 mx-auto mb-2" />
+                      <p className="text-sm font-semibold text-slate-200">All approved funds are checked</p>
+                      <p className="text-xs text-slate-400 mt-1">No open requests waiting for final check right now.</p>
                     </div>
-                  ),
-                },
-                {
-                  key: 'purp',
-                  header: 'Category & Purpose',
-                  render: (r) => (
-                    <div>
-                      <span className="text-[11px] font-semibold text-cyan-300">{r.payload?.category || 'General'}</span>
-                      <p className="text-xs text-slate-200">{r.payload?.purpose}</p>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {approvedReqs.map((r) => {
+                        const reqDisb = disbursements.filter((d) => d.payload?.requestId === r.id);
+                        const unconfirmedCount = reqDisb.filter((d) => d.status !== 'CONFIRMED').length;
+                        const confirmedAmt = reqDisb
+                          .filter((d) => d.status === 'CONFIRMED')
+                          .reduce((s, d) => s + Number(d.payload?.amount || 0), 0);
+                        const spentAmt = expenses
+                          .filter((x) => x.payload?.requestId === r.id)
+                          .reduce((s, x) => s + Number(x.payload?.amount || 0), 0);
+                        const diffAmt = Math.max(0, confirmedAmt - spentAmt);
+                        return (
+                          <div
+                            key={r.id}
+                            className="rounded-xl border border-[#1f3e70] bg-[#081633]/85 p-3.5 space-y-3"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-white truncate">
+                                  {r.payload?.departmentName || 'General'} — {r.payload?.purpose}
+                                </p>
+                                <p className="text-[11px] text-slate-400 mt-0.5">
+                                  {r.payload?.category || 'General'} · By {r.payload?.requestedByName || 'Staff'}
+                                </p>
+                              </div>
+                              <StatusBadge status={unconfirmedCount > 0 ? 'PENDING' : 'APPROVED'} />
+                            </div>
+                            <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+                              <div className="rounded-lg bg-[#051026] border border-[#1c396b] py-1.5 px-1">
+                                <p className="text-slate-400">Received</p>
+                                <p className="font-bold text-emerald-300 tabular-nums">{formatMoney(confirmedAmt)}</p>
+                              </div>
+                              <div className="rounded-lg bg-[#051026] border border-[#1c396b] py-1.5 px-1">
+                                <p className="text-slate-400">Bills</p>
+                                <p className="font-bold text-cyan-300 tabular-nums">{formatMoney(spentAmt)}</p>
+                              </div>
+                              <div className="rounded-lg bg-[#051026] border border-[#1c396b] py-1.5 px-1">
+                                <p className="text-slate-400">Balance</p>
+                                <p className="font-bold text-amber-300 tabular-nums">{formatMoney(diffAmt)}</p>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-end gap-2">
+                              {expensesEnabled && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEntryForm((prev) => ({
+                                      ...prev,
+                                      requestId: r.id,
+                                      departmentId: r.payload?.departmentId || prev.departmentId,
+                                      category: r.payload?.category || prev.category,
+                                    }));
+                                    setActiveScreen('entry');
+                                  }}
+                                  className="erp-btn-secondary text-[11px] !py-1.5 !px-3"
+                                >
+                                  Add Bill
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={unconfirmedCount > 0}
+                                title={unconfirmedCount > 0 ? 'Confirm all transfers first' : 'Complete final check'}
+                                onClick={() => setSettleTarget(r)}
+                                className="erp-btn-primary text-[11px] !py-1.5 !px-3 disabled:opacity-50"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                {unconfirmedCount > 0 ? 'Confirm Transfer First' : 'Done Final Check'}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  ),
-                },
-                { key: 'req', header: 'Requested', render: (r) => <span className="tabular-nums">{formatMoney(r.payload?.requestedAmount)}</span> },
-                {
-                  key: 'app',
-                  header: 'Approved / Disbursed',
-                  render: (r) => {
-                    const disb = disbursements
-                      .filter((d) => d.payload?.requestId === r.id)
-                      .reduce((s, d) => s + Number(d.payload?.amount || 0), 0);
-                    return (
-                      <div className="tabular-nums text-xs">
-                        <div className="font-semibold text-emerald-300">{formatMoney(r.payload?.approvedAmount || 0)}</div>
-                        {disb > 0 && <div className="text-[11px] text-slate-400">Disbursed: {formatMoney(disb)}</div>}
-                      </div>
-                    );
-                  },
-                },
-                { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status || 'PENDING'} /> },
-                {
-                  key: 'act',
-                  header: 'Controls',
-                  render: (r) => (
-                    <KebabActionMenu
-                      ariaLabel={`Actions for fund request ${r.payload?.purpose || ''}`}
-                      items={[
-                        {
-                          key: 'approve',
-                          label: 'Approve Request',
-                          variant: 'success',
-                          hidden: !(canApproveFunds && r.status === 'PENDING'),
-                          onClick: () => {
-                            setApproveTarget(r);
-                            setApproveAmount(String(r.payload?.requestedAmount || ''));
-                          },
-                        },
-                        {
-                          key: 'reject',
-                          label: 'Reject Request',
-                          variant: 'warning',
-                          hidden: !(canApproveFunds && r.status === 'PENDING'),
-                          onClick: () => {
-                            setRejectTarget(r);
-                            setRejectReason('');
-                          },
-                        },
-                        {
-                          key: 'delete',
-                          label: 'Delete Pending Request',
-                          variant: 'danger',
-                          hidden: r.status !== 'PENDING',
-                          onClick: () => setDeleteFundTarget(r),
-                        },
-                        {
-                          key: 'disburse',
-                          label: 'Disburse Funds',
-                          variant: 'accent',
-                          hidden: !(canApproveFunds && r.status === 'APPROVED'),
-                          onClick: () => {
-                            setDisbTarget(r);
-                            setDisbForm({ amount: String(r.payload?.approvedAmount || ''), utr: '' });
-                          },
-                        },
-                        {
-                          key: 'add_bill',
-                          label: 'Add Expense Bill',
-                          hidden: !(r.status === 'APPROVED' && expensesEnabled),
-                          onClick: () => {
-                            setEntryForm((prev) => ({
-                              ...prev,
-                              requestId: r.id,
-                              departmentId: r.payload?.departmentId || prev.departmentId,
-                              category: r.payload?.category || prev.category,
-                            }));
-                            setActiveScreen('entry');
-                          },
-                        },
-                        {
-                          key: 'settle',
-                          label: 'Settle Account',
-                          variant: 'success',
-                          hidden: r.status !== 'APPROVED',
-                          onClick: () => setSettleTarget(r),
-                        },
+                  )}
+                </div>
+
+                {/* Completed Final Checks History */}
+                <div className="erp-glass rounded-2xl p-4 sm:p-5">
+                  <h3 className="text-base font-bold text-white mb-3">Completed Final Checks ({settlements.length})</h3>
+                  {settlements.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#24497d] bg-[#07132b]/40 px-4 py-8 text-center">
+                      <p className="text-xs text-slate-400">Completed final checks will appear here.</p>
+                    </div>
+                  ) : (
+                    <DataTable
+                      data={settlements}
+                      rowKey={(r) => r.id}
+                      columns={[
+                        { key: 'dept', header: 'Department', render: (r) => <b className="text-white">{r.payload?.departmentName || 'General'}</b> },
+                        { key: 'rec', header: 'Confirmed Received', render: (r) => <span className="tabular-nums text-emerald-300">{formatMoney(r.payload?.confirmedReceived)}</span> },
+                        { key: 'exp', header: 'Bills Logged', render: (r) => <span className="tabular-nums text-cyan-300">{formatMoney(r.payload?.expensesTotal)}</span> },
+                        { key: 'ret', header: 'Returned Cash', render: (r) => <span className="tabular-nums text-amber-300">{formatMoney(r.payload?.returnedAmount)}</span> },
+                        { key: 'by', header: 'Checked By', render: (r) => r.payload?.submittedBy || '—' },
                       ]}
                     />
-                  ),
-                },
-              ]}
-            />
+                  )}
+                </div>
+              </div>
+            )}
           </div>
-
-          {disbursements.length > 0 && (
-            <div className="erp-glass rounded-2xl p-4 sm:p-5">
-              <h3 className="text-base font-bold text-white mb-3">Fund Transfers &amp; Confirmations</h3>
-              <DataTable
-                data={disbursements}
-                rowKey={(r) => r.id}
-                columns={[
-                  { key: 'utr', header: 'UTR', render: (r) => <span className="font-mono text-cyan-300">{r.payload?.utr}</span> },
-                  {
-                    key: 'req',
-                    header: 'Department / Request',
-                    render: (r) => {
-                      const req = requests.find((q) => q.id === r.payload?.requestId);
-                      return req ? `${req.payload?.departmentName} — ${req.payload?.purpose}` : r.payload?.requestId;
-                    },
-                  },
-                  { key: 'amt', header: 'Amount', render: (r) => <b className="tabular-nums">{formatMoney(r.payload?.amount)}</b> },
-                  { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status || 'TRANSFERRED'} /> },
-                  {
-                    key: 'act',
-                    header: 'Confirm',
-                    render: (r) =>
-                      r.status === 'TRANSFERRED' ? (
-                        <button type="button" onClick={() => confirmReceipt(r)} className="erp-btn-primary text-[11px] !py-1 !px-2.5">
-                          Confirm Receipt
-                        </button>
-                      ) : (
-                        <span className="text-xs text-emerald-300">Confirmed by {r.payload?.confirmedBy}</span>
-                      ),
-                  },
-                ]}
-              />
-            </div>
-          )}
-
-          {settlements.length > 0 && (
-            <div className="erp-glass rounded-2xl p-4 sm:p-5">
-              <h3 className="text-base font-bold text-white mb-3">Completed Settlements ({settlements.length})</h3>
-              <DataTable
-                data={settlements}
-                rowKey={(r) => r.id}
-                columns={[
-                  { key: 'dept', header: 'Department', render: (r) => <b>{r.payload?.departmentName || 'General'}</b> },
-                  { key: 'rec', header: 'Confirmed Received', render: (r) => formatMoney(r.payload?.confirmedReceived) },
-                  { key: 'exp', header: 'Bills Logged', render: (r) => formatMoney(r.payload?.expensesTotal) },
-                  { key: 'ret', header: 'Returned Cash', render: (r) => formatMoney(r.payload?.returnedAmount) },
-                  { key: 'by', header: 'Settled By', render: (r) => r.payload?.submittedBy || '—' },
-                ]}
-              />
-            </div>
-          )}
-        </div>
-      )}
+        );
+      })()}
 
       {/* SCREEN 3: EXPENSE ENTRY (Actual Expenses & Bills) */}
       {activeScreen === 'entry' && expensesEnabled && (
@@ -6142,7 +6658,7 @@ export function ExpensesFundsView({
             <input
               required
               className="erp-input"
-              placeholder="e.g. Budget exceeds quarterly cap"
+              placeholder="e.g. Amount too high right now"
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
             />
@@ -6154,8 +6670,8 @@ export function ExpensesFundsView({
         </form>
       </Modal>
 
-      {/* Disburse Funds Modal */}
-      <Modal open={Boolean(disbTarget)} title={`Disburse Funds — ${disbTarget?.payload?.departmentName}`} onClose={() => setDisbTarget(null)} maxWidth="max-w-md">
+      {/* Send Money Modal */}
+      <Modal open={Boolean(disbTarget)} title={`Send Money — ${disbTarget?.payload?.departmentName}`} onClose={() => setDisbTarget(null)} maxWidth="max-w-md">
         <form onSubmit={disburseFunds} className="space-y-3">
           <input type="number" required className="erp-input" placeholder="Amount ₹" value={disbForm.amount} onChange={(e) => setDisbForm({ ...disbForm, amount: e.target.value })} />
           <input required className="erp-input" placeholder="Unique Bank UTR" value={disbForm.utr} onChange={(e) => setDisbForm({ ...disbForm, utr: e.target.value })} />
@@ -6166,8 +6682,8 @@ export function ExpensesFundsView({
         </form>
       </Modal>
 
-      {/* Settlement Modal */}
-      <Modal open={Boolean(settleTarget)} title="Submit Fund Settlement" onClose={() => setSettleTarget(null)} maxWidth="max-w-md">
+      {/* Final Check Modal */}
+      <Modal open={Boolean(settleTarget)} title="Final Check" onClose={() => setSettleTarget(null)} maxWidth="max-w-md">
         <form onSubmit={submitSettlement} className="space-y-3">
           <p className="text-xs text-slate-300">
             Expenses Logged:{' '}
@@ -6179,7 +6695,7 @@ export function ExpensesFundsView({
           </label>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setSettleTarget(null)} className="erp-btn-secondary">Cancel</button>
-            <button type="submit" disabled={busy} className="erp-btn-primary">Finalize Settlement</button>
+            <button type="submit" disabled={busy} className="erp-btn-primary">Done Final Check</button>
           </div>
         </form>
       </Modal>
@@ -6197,21 +6713,13 @@ export function ExpensesFundsView({
       >
         <div className="space-y-4">
           <form onSubmit={saveCategoryMaster} className="rounded-xl border border-[#1d3b6b]/80 bg-[#081530]/60 p-3 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 gap-2.5">
               <input
                 required
                 className="erp-input"
                 placeholder="Category Name (e.g. Sports & Kits) *"
                 value={catForm.name}
                 onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
-              />
-              <input
-                type="number"
-                min="0"
-                className="erp-input"
-                placeholder="Annual Budget Cap ₹ (Optional)"
-                value={catForm.budgetLimit}
-                onChange={(e) => setCatForm({ ...catForm, budgetLimit: e.target.value })}
               />
             </div>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -6249,11 +6757,8 @@ export function ExpensesFundsView({
                         <b className="text-white">{c.payload?.name}</b>
                         <StatusBadge status={c.status || 'ACTIVE'} />
                       </div>
-                      {(c.payload?.description || Number(c.payload?.budgetLimit || 0) > 0) && (
-                        <p className="text-[11px] text-slate-400">
-                          {c.payload?.description}
-                          {Number(c.payload?.budgetLimit || 0) > 0 ? ` · Cap: ${formatMoney(c.payload?.budgetLimit)}` : ''}
-                        </p>
+                      {c.payload?.description && (
+                        <p className="text-[11px] text-slate-400">{c.payload.description}</p>
                       )}
                     </div>
                     <KebabActionMenu

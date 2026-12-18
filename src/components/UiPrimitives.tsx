@@ -61,12 +61,12 @@ export function WorkspaceTabs<T extends string>({
   if (tabs.length === 0) return null;
   return (
     <div
-      className={`erp-glass rounded-2xl p-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 print:hidden ${className}`}
+      className={`erp-glass rounded-2xl p-1 sm:p-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 print:hidden ${className}`}
     >
       <div
         role="tablist"
         aria-label="Workspace sections"
-        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0"
+        className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -78,7 +78,7 @@ export function WorkspaceTabs<T extends string>({
               role="tab"
               aria-selected={isActive}
               onClick={() => onChange(tab.id)}
-              className={`whitespace-nowrap shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              className={`whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-semibold transition-all cursor-pointer ${
                 isActive
                   ? 'bg-gradient-to-r from-[#0ea5e9] via-[#3b82f6] to-[#7c3aed] text-white shadow-[0_6px_18px_rgba(14,165,233,0.32)]'
                   : 'text-slate-300 hover:text-white hover:bg-[#102652]/70'
@@ -176,10 +176,17 @@ export function SearchableSelect({
 
   const effectiveCreatable = creatable ?? (Boolean(storageKey) || looksLikeStringOptions);
   const resolvedKey = storageKey || ariaLabel || placeholder || 'generic_select';
-  const { customOptions, addOption, removeOption } = useCustomDropdownOptions(resolvedKey, schoolId);
+  const { customOptions, hiddenOptions, addOption, removeOption, hideOption } = useCustomDropdownOptions(
+    resolvedKey,
+    schoolId,
+  );
   const customLowerSet = useMemo(
     () => new Set(customOptions.map((c) => c.toLowerCase())),
     [customOptions],
+  );
+  const hiddenLowerSet = useMemo(
+    () => new Set(hiddenOptions.map((h) => h.toLowerCase())),
+    [hiddenOptions],
   );
 
   const mergedOptions = useMemo(() => {
@@ -195,26 +202,35 @@ export function SearchableSelect({
       );
       for (const c of customOptions) {
         const lower = c.trim().toLowerCase();
-        if (!lower || seen.has(lower) || baseLower.has(lower)) continue;
+        if (!lower || seen.has(lower) || baseLower.has(lower) || hiddenLowerSet.has(lower)) continue;
         seen.add(lower);
         list.push({ value: c, label: c, isCustom: true });
       }
     }
     for (const o of options) {
       const lower = o.value.trim().toLowerCase();
+      const labelLower = o.label.trim().toLowerCase();
       if (o.value !== '' && seen.has(lower)) continue;
+      if (
+        effectiveCreatable &&
+        o.value !== '' &&
+        (hiddenLowerSet.has(lower) || hiddenLowerSet.has(labelLower))
+      ) {
+        continue;
+      }
       seen.add(lower);
       list.push(o);
     }
     if (
       effectiveCreatable &&
       value &&
+      !hiddenLowerSet.has(value.trim().toLowerCase()) &&
       !list.some((o) => o.value === value || o.value.toLowerCase() === value.trim().toLowerCase())
     ) {
       list.unshift({ value, label: value, isCustom: customLowerSet.has(value.trim().toLowerCase()) });
     }
     return list;
-  }, [options, emptyOptionLabel, effectiveCreatable, customOptions, value, customLowerSet]);
+  }, [options, emptyOptionLabel, effectiveCreatable, customOptions, value, customLowerSet, hiddenLowerSet]);
 
   const selectedOption = useMemo(
     () =>
@@ -372,6 +388,7 @@ export function SearchableSelect({
             filtered.map((opt) => {
               const active = opt.value === value;
               const isRemovableCustom = Boolean(effectiveCreatable && opt.isCustom);
+              const isDeletable = Boolean(effectiveCreatable && opt.value !== '');
               return (
                 <div
                   key={`${opt.value}-${opt.label}`}
@@ -408,18 +425,25 @@ export function SearchableSelect({
                     </div>
                     {active && <Check className="w-3.5 h-3.5 text-cyan-300 shrink-0" />}
                   </button>
-                  {isRemovableCustom && (
+                  {isDeletable && (
                     <button
                       type="button"
-                      title={`Remove "${opt.label}" from saved options`}
-                      aria-label={`Remove ${opt.label}`}
+                      title={`Delete "${opt.label}" from this dropdown`}
+                      aria-label={`Delete ${opt.label}`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        removeOption(opt.value);
+                        if (isRemovableCustom) {
+                          removeOption(opt.value);
+                        } else {
+                          hideOption(opt.value);
+                        }
+                        if (opt.value === value) {
+                          onChange('');
+                        }
                       }}
-                      className="p-1.5 mr-1 rounded-md text-slate-400 hover:text-rose-300 hover:bg-rose-500/15 transition shrink-0 cursor-pointer"
+                      className="p-1.5 mr-1 rounded-md text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 transition shrink-0 cursor-pointer"
                     >
-                      <X className="w-3 h-3" />
+                      <Trash2 className="w-3 h-3" />
                     </button>
                   )}
                 </div>
@@ -1171,8 +1195,8 @@ export function FilterSelect({
         options={options}
         placeholder={options[0]?.label || label}
         searchPlaceholder={`Search ${label.toLowerCase()}…`}
-        className={`min-w-[165px] shrink-0 ${className}`}
-        triggerClassName="h-9 rounded-xl border border-[#24497d] bg-[#081530] px-2.5 text-xs font-medium text-slate-200 focus:outline-none focus:border-cyan-400 transition flex items-center justify-between gap-2"
+        className={`min-w-[115px] flex-1 sm:flex-none sm:min-w-[165px] max-w-full ${className}`}
+        triggerClassName="w-full h-9 rounded-xl border border-[#24497d] bg-[#081530] px-2.5 text-xs font-medium text-slate-200 focus:outline-none focus:border-cyan-400 transition flex items-center justify-between gap-2"
       />
     );
   }
@@ -1181,7 +1205,7 @@ export function FilterSelect({
       aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className={`h-9 rounded-xl border border-[#24497d] bg-[#081530] px-2.5 text-xs font-medium text-slate-200 focus:outline-none focus:border-cyan-400 transition shrink-0 ${className}`}
+      className={`h-9 min-w-[110px] flex-1 sm:flex-none max-w-full rounded-xl border border-[#24497d] bg-[#081530] px-2.5 text-xs font-medium text-slate-200 focus:outline-none focus:border-cyan-400 transition ${className}`}
     >
       {options.map((opt) => (
         <option key={opt.value} value={opt.value}>
@@ -1723,6 +1747,9 @@ export interface DataColumn<T> {
   sortValue?: (row: T) => string | number;
   render: (row: T) => React.ReactNode;
   hideOnMobileCard?: boolean;
+  hideMobileLabel?: boolean;
+  mobileActionPlacement?: 'top' | 'bottom';
+  mobileFullWidth?: boolean;
 }
 
 export function DataTable<T>({
@@ -1962,12 +1989,30 @@ export function DataTable<T>({
             </table>
           </div>
 
-          {/* Mobile Responsive Card View */}
-          <div className="grid grid-cols-1 gap-3 md:hidden">
+          {/* Mobile Responsive Card View — clean inline Label: Value rows & top-right 3-dot menu */}
+          <div className="grid grid-cols-1 gap-2.5 md:hidden">
             {pageRows.map((row) => {
               const id = rowKey(row);
               const isSelected = selectable && selectedSet.has(id);
               const isClickable = Boolean(onRowClick);
+              const mobileCols = columns.filter((c) => !c.hideOnMobileCard);
+              const actionCol = mobileCols.find(
+                (c) =>
+                  Boolean(c.mobileActionPlacement) ||
+                  /^(act|action|actions|menu|opts)$/i.test(c.key) ||
+                  /^actions?$/i.test(String(c.header || '').trim()),
+              );
+              const actionHeaderStr = String(actionCol?.header || '').trim();
+              const isTopRightAction =
+                Boolean(actionCol) &&
+                (actionCol!.mobileActionPlacement === 'top' ||
+                  (actionCol!.mobileActionPlacement !== 'bottom' &&
+                    (/^actions$/i.test(actionHeaderStr) || /^(actions|menu|opts)$/i.test(actionCol!.key))));
+              const statusCol = mobileCols.find(
+                (c) => c !== actionCol && (/status/i.test(c.key) || /status/i.test(String(c.header || ''))),
+              );
+              const primaryCol = mobileCols.find((c) => c !== actionCol && c !== statusCol);
+              const detailCols = mobileCols.filter((c) => c !== actionCol && c !== statusCol && c !== primaryCol);
               return (
                 <div
                   key={id}
@@ -1977,32 +2022,73 @@ export function DataTable<T>({
                     if (target?.closest('button, a, input, select, textarea, label, [data-no-row-click]')) return;
                     onRowClick(row);
                   }}
-                  className={`rounded-xl border p-3.5 space-y-2 transition-colors ${
+                  className={`rounded-xl border p-3 space-y-2 transition-colors min-w-0 ${
                     isSelected
                       ? 'border-cyan-400/60 bg-cyan-500/10'
                       : 'border-[#22477c] bg-[#091838]/90'
                   } ${isClickable ? 'cursor-pointer hover:border-cyan-400/50' : ''}`}
                 >
-                  {selectable && (
-                    <div className="flex items-center justify-between pb-1.5 border-b border-[#1b3665] text-xs">
-                      <span className="text-slate-400">Select</span>
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => toggleSelectRow(id)}
-                        aria-label="Select row"
-                        className="rounded border-[#315d99] bg-[#071530] text-cyan-400"
-                      />
+                  {/* Header row: Checkbox + Primary left-aligned + Status badge & top-right 3-dot icon */}
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <div className="flex items-start gap-2 min-w-0 flex-1 text-left">
+                      {selectable && (
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectRow(id)}
+                          aria-label="Select row"
+                          className="mt-1 rounded border-[#315d99] bg-[#071530] text-cyan-400 shrink-0"
+                        />
+                      )}
+                      {primaryCol && (
+                        <div className="min-w-0 flex-1 text-xs text-slate-100 leading-snug break-words">
+                          {primaryCol.render(row)}
+                        </div>
+                      )}
+                    </div>
+                    {(statusCol || isTopRightAction) && (
+                      <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                        {statusCol && <div>{statusCol.render(row)}</div>}
+                        {isTopRightAction && actionCol && <div>{actionCol.render(row)}</div>}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Clean compact inline Label: Value detail rows */}
+                  {detailCols.length > 0 && (
+                    <div className="space-y-1.5 pt-2 border-t border-[#1b3665]/60">
+                      {detailCols.map((col) => {
+                        const headerStr = String(col.header || '').trim();
+                        const hideLabel =
+                          col.hideMobileLabel ||
+                          !headerStr ||
+                          /^class$/i.test(headerStr) ||
+                          col.key === 'class';
+                        return (
+                          <div
+                            key={col.key}
+                            className="flex items-baseline gap-1.5 min-w-0 text-left text-[11.5px] leading-snug"
+                          >
+                            {!hideLabel && (
+                              <span className="font-semibold text-slate-400 shrink-0 whitespace-nowrap">
+                                {headerStr}:
+                              </span>
+                            )}
+                            <div className="min-w-0 flex-1 text-slate-100 break-words">
+                              {col.render(row)}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
-                  {columns
-                    .filter((c) => !c.hideOnMobileCard)
-                    .map((col) => (
-                      <div key={col.key} className="flex items-start justify-between gap-3 text-xs">
-                        <span className="text-slate-400 font-medium shrink-0">{col.header}</span>
-                        <div className="text-right text-slate-100">{col.render(row)}</div>
-                      </div>
-                    ))}
+
+                  {/* Label-free compact bottom action bar ONLY for rows with extra buttons (e.g. Collect Fee) */}
+                  {actionCol && !isTopRightAction && (
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#1b3665]/60">
+                      {actionCol.render(row)}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -2297,6 +2383,8 @@ export function KebabActionMenu({
     </div>
   ) : null;
 
+  const showLabel = Boolean(buttonText) && !/^actions?$/i.test(String(buttonText).trim());
+
   return (
     <div className="inline-flex justify-end" data-no-row-click="true">
       <button
@@ -2311,17 +2399,17 @@ export function KebabActionMenu({
           setOpen((v) => !v);
         }}
         className={`inline-flex items-center justify-center rounded-lg border transition cursor-pointer whitespace-nowrap ${
-          buttonText
+          showLabel
             ? 'h-8 px-2.5 gap-1 text-[11px] font-semibold'
-            : 'w-8 h-8'
+            : 'w-7 h-7 sm:w-8 sm:h-8'
         } ${
           theme === 'light'
-            ? 'border-slate-300 bg-white text-slate-700 hover:border-sky-500 hover:bg-sky-50 hover:text-sky-700'
+            ? 'border-slate-200 bg-white text-slate-600 hover:border-sky-400 hover:bg-sky-50 hover:text-sky-700'
             : 'border-[#284f86] bg-[#091838] text-slate-200 hover:border-cyan-400 hover:text-cyan-300'
         }`}
         title={effectiveAriaLabel}
       >
-        {buttonText ? (
+        {showLabel ? (
           <>
             <span>{buttonText}</span>
             <ChevronDown className={`w-3.5 h-3.5 opacity-80 transition-transform ${open ? 'rotate-180' : ''}`} />
